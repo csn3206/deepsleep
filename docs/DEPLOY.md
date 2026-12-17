@@ -2,6 +2,8 @@
 
 > **只部署独立服务形态**：机器人是独立 Node 进程，通过 OneBot v11 WebSocket 连接 QQ 网关（推荐 SnowLuma，兼容 NapCat 等 OneBot v11 实现）。
 > 更新只需重启 bot 进程，不动 QQ/网关进程。旧的 NapCat 进程内插件形态已停止维护。
+>
+> **维护状态**：远程任务执行层 `deepsleep-runner`（Worker）已停止维护。下文方式 C（远程 Docker）、第 9 节任务镜像与远程产物下载链接等章节仅保留给现有部署参考，不再更新；新部署建议使用本机 Docker（方式 A/B）或仅使用聊天能力。
 
 ## 0. 前置检查
 
@@ -37,7 +39,7 @@ wsl --install -d Ubuntu-22.04   # 需重启
 > 方式 B 时容器里 `host.docker.internal` 指向的是 WSL 虚拟机而非 Windows 宿主机，
 > 服务配置 `mcpUrlForDocker` 要改成 `http://<Windows主机IP>:5100/mcp`，且 `mcpHost` 要设 `0.0.0.0`。
 
-**方式 C：远程 Docker 主机（本机无嵌套虚拟化时，实测场景）**
+**方式 C：远程 Docker 主机（已停止维护，仅保留给现有部署参考）**
 > 云服务器若是 KVM 且没开嵌套虚拟化（coreinfo 看 SVM/NP 为 `-`），方式 A/B 都跑不了，
 > 就用另一台能跑 Linux docker 的机器。**注意：远程主机与本机通常不在同一内网（跨公网），按下面的安全要点做。**
 >
@@ -45,10 +47,10 @@ wsl --install -d Ubuntu-22.04   # 需重启
 > 境外直连外网更快更稳；回本机的只有 MCP 轻量调用（走隧道）和最终文本结果，延迟无感。
 > 注意远程主机回程 SSH 隧道要稳（选到本机线路好的机房），隧道断了只是容器查不了聊天记录，不影响主链路。
 
-远程 Linux 主机上（HK 侧组件已拆到独立仓库 [deepsleep-runner](https://github.com/123321-QSTUDIO/deepsleep-runner)，按其 README 执行）：
+远程 Linux 主机上（HK 侧组件已拆到独立仓库 [deepsleep-runner](https://github.com/csn3206/deepsleep-runner)，已停止维护；以下步骤仅保留给现有部署参考）：
 ```bash
 # 一键脚本（含 clone、build、HK->Windows 隧道 systemd 服务）：
-curl -fsSL https://raw.githubusercontent.com/123321-QSTUDIO/deepsleep-runner/master/script/setup-hk.sh | sudo bash -s <Windows服务器IP> <Windows_SSH用户名> <MCP_TOKEN>
+curl -fsSL https://raw.githubusercontent.com/csn3206/deepsleep-runner/master/script/setup-hk.sh | sudo bash -s <Windows服务器IP> <Windows_SSH用户名> <MCP_TOKEN>
 ```
 
 **C-1. 本机 → 远程 docker 的连接（不要用裸 TCP 2375 出公网！）**
@@ -162,7 +164,7 @@ curl.exe -s -u opencode:CHANGE_ME_STRONG_PASSWORD http://127.0.0.1:4096/api/info
 
 ```powershell
 mkdir C:\qqbot; cd C:\qqbot
-git clone https://github.com/123321-QSTUDIO/deepsleep.git
+git clone https://github.com/csn3206/deepsleep.git
 cd deepsleep
 # 旧仓库名 napcat-plugin-qqbot 已改为 deepsleep（GitHub 旧链接自动跳转）；
 # 已有部署把代码目录换成 deepsleep 即可，dist-service 与数据目录契约不变
@@ -373,7 +375,7 @@ QQBOT_DATA=/opt/deepsleep/data node scripts/compact-all.mjs
 
 ## 9. 构建任务沙箱镜像
 
-镜像构建文件（Dockerfile + 容器内 opencode.json）在远程执行层仓库 [deepsleep-runner](https://github.com/123321-QSTUDIO/deepsleep-runner) 的 `docker/` 目录。**远程 deepsleep-runner 镜像必须升级到 OpenCode 2.1.4，旧镜像不可继续用于新任务协议。**
+镜像构建文件（Dockerfile + 容器内 opencode.json）在远程执行层仓库 [deepsleep-runner](https://github.com/csn3206/deepsleep-runner) 的 `docker/` 目录（该仓库已停止维护）。**远程 deepsleep-runner 镜像必须升级到 OpenCode 2.1.4，旧镜像不可继续用于新任务协议。**
 
 - 方式 A/B（本机 docker）：clone deepsleep-runner 后 `docker build -t qqbot-opencode-task:latest docker/`
 - 方式 C（远程主机）：HK 主机跑 `setup-hk.sh` 时构建镜像；升级后必须重新构建并确认版本，不能沿用旧镜像

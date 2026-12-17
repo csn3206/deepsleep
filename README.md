@@ -24,7 +24,7 @@
 
 大多数机器人只能等一条指令，再给出一条回答。**DeepSleep 让 AI 不只是等待指令，而是能够长期参与群聊。**
 
-它会观察一段时间内的聊天内容，结合语境决定要不要接话；能够理解图片、发送表情、查找资料、设置提醒，或把更复杂的任务交给 Docker 沙箱执行。每个群聊和私聊都有独立的持久会话，夜间通过 **Dream Memory（梦境记忆）** 提炼值得保留的信息，减轻无限增长的上下文负担。
+它会观察一段时间内的聊天内容，结合语境决定要不要接话；能够理解图片、发送表情、查找资料、设置提醒，或把更复杂的任务交给 Docker 沙箱执行（本地任务沙箱保留，远程执行层已停止维护）。每个群聊和私聊都有独立的持久会话，夜间通过 **Dream Memory（梦境记忆）** 提炼值得保留的信息，减轻无限增长的上下文负担。
 
 **DeepSleep 是框架，不是固定的机器人名字，也不是某个特定大模型。** 你可以为实例设置自己的名称与人设，通过 OpenCode 选择可用的模型提供商。QQ 只是它目前面向的交互场景。
 
@@ -38,7 +38,7 @@
 | **梦境记忆** | Fork 会话整理聊天经历，更新 `MEMORY.md`，再 Compact 原会话；保留长期有用的事实、关系与待办。 |
 | **持久会话** | 每个群/私聊独立维护 OpenCode Session；重启后可继续使用已有会话，不必每次从零认识群友。 |
 | **多模态与自然表达** | 理解图片和表情原图、发送 QQ 小黄脸/收藏表情、引用回复与戳一戳；支持可选的语音合成与语音识别。 |
-| **任务执行** | 使用 MCP 搜索、查询聊天记录、设置提醒；复杂任务提交到本地或远程 Docker 沙箱运行，并回传结果。 |
+| **任务执行** | 使用 MCP 搜索、查询聊天记录、设置提醒；复杂任务可提交到本地 Docker 沙箱运行并回传结果（远程执行层 `deepsleep-runner` 已停止维护）。 |
 | **跨会话身份** | 用同一个 QQ 关联私聊与各群：私聊里可按授权查看自己在过的群的记忆和聊天记录，群记忆与私聊记忆仍各自独立。 |
 | **配置与管理** | Web 控制面板、机器人主人权限、可切换的模型、消息数据库，以及独立的 OneBot v11 接入层。 |
 
@@ -83,7 +83,7 @@ DeepSleep 将消息接入、Agent 推理和工具执行分离：
 - **OneBot 网关**负责与 QQ 收发消息；DeepSleep 本身不实现 QQ 协议，也不捆绑网关。
 - **DeepSleep 服务**负责上下文组织、Session 管理、消息持久化、权限、工具和调度。
 - **OpenCode Agent**负责推理和选择行动。模型通过明确的 MCP 工具发消息；**没有调用发送工具就不会由系统擅自代发回复**。
-- **任务沙箱**负责跑命令、读写文件等重活，与普通群聊的主 Agent 隔离。完整执行层见 [deepsleep-runner](https://github.com/123321-QSTUDIO/deepsleep-runner)。
+- **任务沙箱**负责跑命令、读写文件等重活，与普通群聊的主 Agent 隔离。远程执行层 [deepsleep-runner](https://github.com/csn3206/deepsleep-runner)（Worker）**已停止维护**：DeepSleep 内的任务沙箱代码保留可用，但新部署建议只使用本机 Docker，或仅使用聊天能力。
 
 ### 群聊上下文与自主回应
 
@@ -121,19 +121,19 @@ DeepSleep 为每个会话维护人类可读的 `MEMORY.md`，记录值得长期�
 
 ## 快速开始
 
-> 以下为**独立服务模式的最小启动路径**。需要预先准备能正常运行的 OneBot v11 QQ 网关，并安装 OpenCode。仅使用聊天能力不必先搭建远程 Docker；复杂任务功能需要另行配置执行环境。
+> 以下为**独立服务模式的最小启动路径**。需要预先准备能正常运行的 OneBot v11 QQ 网关，并安装 OpenCode。仅使用聊天能力不必先搭建 Docker；任务沙箱需要本地 Docker 环境（远程执行层 `deepsleep-runner` 已停止维护，不再推荐部署）。
 
 ### 运行要求
 
 - **Node.js 22 LTS（推荐；代码目标环境为 Node.js 18+）**、npm、Git。
 - **OpenCode 2.1.4**，在本机以 `serve` 模式运行。
 - 提供 **OneBot v11 WebSocket** 的 QQ 网关，如 [SnowLuma](https://github.com/SnowLuma/SnowLuma) 或兼容实现。
-- 若启用复杂任务，还需要本地或远程 Docker 环境。
+- 若启用任务沙箱，还需要本地 Docker 环境（远程执行层已停止维护）。
 
 ### 1. 获取并构建
 
 ```bash
-git clone https://github.com/123321-QSTUDIO/deepsleep.git
+git clone https://github.com/csn3206/deepsleep.git
 cd deepsleep
 npm ci
 npm run typecheck
@@ -194,7 +194,7 @@ node dist-service/index.mjs
 
 默认控制面板位于 **http://127.0.0.1:5101/**（仅监听本机）。配置好机器人 QQ 账号、连接与模型后，就可以在群里 @ 它进行测试。
 
-**Windows Server 常驻部署、网关配置、SSH 隧道、Docker 执行层以及故障排查**，请直接阅读 [完整部署手册](docs/DEPLOY.md)。
+**Windows Server 常驻部署、网关配置、本机 Docker 任务沙箱以及故障排查**，请直接阅读 [完整部署手册](docs/DEPLOY.md)。
 
 ## 常用配置
 

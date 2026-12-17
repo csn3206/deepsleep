@@ -9,7 +9,7 @@ DeepSleep 是一个运行在 **OpenCode 2.1.4** 上的 QQ 群聊 Agent 框架，
 - 通过 OneBot v11 WebSocket 连接 QQ 网关（SnowLuma / NapCat 等），收发群聊和私聊
 - 每个群/每个私聊维护独立、长期延续的 OpenCode session；每轮把最近上下文交给 Agent
 - Agent 通过 MCP 工具发送 QQ 消息/表情/语音、查询聊天记录、设置提醒、提交沙箱任务
-- 复杂任务交给远程 Docker 沙箱执行，结果回群/私聊；Dream Memory 定期整理长期记忆
+- 复杂任务交给 Docker 沙箱执行，结果回群/私聊；远程执行层 `deepsleep-runner`（Worker）已停止维护，代码保留但不再扩展；Dream Memory 定期整理长期记忆
 - 控制面板提供配置、会话、模型、表情、记忆等管理能力
 
 ## 快速开始
@@ -38,7 +38,7 @@ node dist-service/index.mjs
 - `src/agentsmd.ts`：每个群/私聊工作区的 AGENTS.md 人格与规则生成器
 - `src/opencode.ts`：OpenCode V2 HTTP 客户端 + SSE 事件订阅
 - `src/mcp.ts`：22 个 MCP 工具（模型可见名带 `qqbot_` 前缀；含私聊跨群查询的 `list_my_groups` / `query_group_chat` / `get_group_memory`）
-- `src/executor.ts` / `tasks.ts`：远程 Docker 任务沙箱与任务注册表
+- `src/executor.ts` / `tasks.ts`：本地/远程 Docker 任务沙箱与任务注册表（远程执行层 `deepsleep-runner` 已停止维护，后续只保证现有代码不回归）
 - `src/dream.ts`：梦境记忆调度
 - `src/panel.ts` / `panel.html`：控制面板后端/前端
 - `src/config.ts`：配置默认值、模型迁移、保存
