@@ -5,12 +5,11 @@ import { defaultConfig, PluginConfig, resolveConfigFile, saveConfig } from './co
 import { dayKey, MsgDB } from './msgdb'
 import { OcMessage, OpencodeClient } from './opencode'
 import { SessionController } from './sessions'
-import { TaskRegistry } from './tasks'
 import { DreamMemory } from './dream'
 import { StickerStore } from './stickers'
 import panelHtml from './panel.html'
 
-const PANEL_VERSION = '0.2.0'
+const PANEL_VERSION = '0.3.0'
 const BODY_LIMIT = 1024 * 1024
 const MAX_TEXT = 5000
 
@@ -22,7 +21,6 @@ export interface PanelDeps {
   sessions: SessionController
   db: MsgDB
   oc: OpencodeClient
-  tasks: TaskRegistry
   dream: DreamMemory
   stickers: StickerStore
   log: (msg: string, ...args: unknown[]) => void
@@ -71,22 +69,6 @@ const FIELDS: FieldDef[] = [
   { key: 'mcpPort', label: 'mcpPort', group: 'MCP', type: 'number', min: 1, max: 65535 },
   { key: 'mcpToken', label: 'mcpToken', group: 'MCP', type: 'password' },
   { key: 'mcpUrl', label: 'mcpUrl（host 侧工作区注入）', group: 'MCP', type: 'string' },
-  { key: 'mcpUrlForDocker', label: 'mcpUrlForDocker（容器内地址）', group: 'MCP', type: 'string' },
-
-  { key: 'taskConcurrency', label: 'taskConcurrency（任务并发）', group: '任务沙箱', type: 'number', min: 1 },
-  { key: 'taskTimeoutSec', label: 'taskTimeoutSec（任务超时秒数）', group: '任务沙箱', type: 'number', min: 30 },
-  { key: 'dockerImage', label: 'dockerImage', group: '任务沙箱', type: 'string' },
-  { key: 'dockerHost', label: 'dockerHost（远程 docker 主机）', group: '任务沙箱', type: 'string' },
-  { key: 'dockerEnv', label: 'dockerEnv（容器环境变量 JSON）', group: '任务沙箱', type: 'json', help: '给容器注入的 API key 等，形如 {"KEY":"value"}' },
-  { key: 'remoteSsh', label: 'remoteSsh（远程文件操作 SSH）', group: '任务沙箱', type: 'string' },
-  { key: 'remoteSshKey', label: 'remoteSshKey（SSH 私钥路径）', group: '任务沙箱', type: 'string' },
-  { key: 'remoteWorkRoot', label: 'remoteWorkRoot', group: '任务沙箱', type: 'string' },
-  { key: 'archiveRetentionDays', label: 'archiveRetentionDays（产物留存天数）', group: '任务沙箱', type: 'number', min: 1 },
-  { key: 'storageQuotaMB', label: 'storageQuotaMB（每 QQ 配额 MB）', group: '任务沙箱', type: 'number', min: 10 },
-
-  { key: 'artifactBaseUrl', label: 'artifactBaseUrl（产物下载服务）', group: '产物下载', type: 'string' },
-  { key: 'artifactToken', label: 'artifactToken', group: '产物下载', type: 'password' },
-  { key: 'linkTtlMinutes', label: 'linkTtlMinutes（下载链接有效期）', group: '产物下载', type: 'number', min: 1 },
 
   { key: 'panelEnabled', label: 'panelEnabled（启用控制面板）', group: '控制面板', type: 'boolean' },
   { key: 'panelHost', label: 'panelHost（绑定地址）', group: '控制面板', type: 'string', help: '默认 127.0.0.1，只允许本机访问' },
@@ -492,10 +474,7 @@ export class ControlPanel {
   // ---- 状态 / 会话 ----
 
   private async statusPayload() {
-    const { config, sessions, tasks, mode, dataPath, oc } = this.deps
-    const queued = tasks.pending().length
-    const all = tasks.all()
-    const count = (status: string) => all.filter((t) => t.status === status).length
+    const { config, sessions, mode, dataPath, oc } = this.deps
     return {
       version: PANEL_VERSION,
       mode,
@@ -507,7 +486,6 @@ export class ControlPanel {
       onebot: this.deps.onebotConnected ? { connected: this.deps.onebotConnected() } : null,
       mcp: { host: config.mcpHost, port: config.mcpPort, tokenSet: !!config.mcpToken },
       panel: { host: config.panelHost, port: config.panelPort, tokenSet: !!config.panelToken },
-      tasks: { queued, running: count('running'), done: count('done'), error: count('error'), total: all.length },
       sessions: { total: sessions.listScopes().length },
       dream: {
       enabled: config.dreamMemoryEnabled,
@@ -613,7 +591,6 @@ export class ControlPanel {
       })),
       ocMessages,
       mutes: sessions.mutes.list(scope),
-      tasks: this.deps.tasks.all().filter((t) => t.scope === scope).slice(0, 20),
       files: this.readWorkspaceFiles(workspace),
       dream: this.deps.dream.stateOf(scope),
     }
@@ -698,7 +675,7 @@ export class ControlPanel {
   private configPayload() {
     const config = this.deps.config
     return {
-      config: { ...config, dockerEnv: { ...config.dockerEnv } },
+      config: { ...config },
       fields: FIELDS,
       restartKeys: [...RESTART_KEYS],
       file: resolveConfigFile(this.deps.configPath),
@@ -719,22 +696,6 @@ export class ControlPanel {
         continue
       }
       const def = defaults[key]
-      if (key === 'dockerEnv') {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) {
-          errors.push('dockerEnv 必须是对象')
-          continue
-        }
-        const env: Record<string, string> = {}
-        for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-          if (typeof v !== 'string') {
-            errors.push(`dockerEnv.${k} 必须是字符串`)
-            continue
-          }
-          env[k] = v
-        }
-        patch[key] = env
-        continue
-      }
       if (typeof def === 'number') {
         if (typeof value !== 'number' || !Number.isFinite(value) || !Number.isInteger(value)) {
           errors.push(`${key} 必须是整数`)
@@ -799,7 +760,7 @@ export class ControlPanel {
     // 未改动的字段不能让提示里冒出一堆“需重启”
     const current = this.deps.config as unknown as Record<string, unknown>
     const changedKeys = keys.filter((k) => JSON.stringify(patch[k]) !== JSON.stringify(current[k]))
-    if (changedKeys.length === 0) return { saved: true, applied: [], restartRequired: [], ignored, changed: 0, config: { ...this.deps.config, dockerEnv: { ...this.deps.config.dockerEnv } } }
+    if (changedKeys.length === 0) return { saved: true, applied: [], restartRequired: [], ignored, changed: 0, config: { ...this.deps.config } }
     Object.assign(this.deps.config, patch)
     let file = ''
     try {
@@ -817,7 +778,7 @@ export class ControlPanel {
       restartRequired,
       changed: changedKeys.length,
       ignored,
-      config: { ...this.deps.config, dockerEnv: { ...this.deps.config.dockerEnv } },
+      config: { ...this.deps.config },
     }
   }
 

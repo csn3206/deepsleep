@@ -17,20 +17,6 @@ export interface PluginConfig {
   mcpHost: string
   mcpToken: string
   mcpUrl: string
-  mcpUrlForDocker: string
-  dockerImage: string
-  dockerHost: string
-  remoteSsh: string
-  remoteSshKey: string
-  remoteWorkRoot: string
-  archiveRetentionDays: number
-  storageQuotaMB: number
-  artifactBaseUrl: string
-  artifactToken: string
-  linkTtlMinutes: number
-  dockerEnv: Record<string, string>
-  taskTimeoutSec: number
-  taskConcurrency: number
   turnTimeoutSec: number
   contextMessageCount: number
   // 群聊上下文批量投喂：每 N 秒把新群聊记录作为一次 user prompt 灌给模型，由模型挑想回的回复
@@ -116,20 +102,6 @@ export const defaultConfig: PluginConfig = {
   mcpHost: '127.0.0.1',
   mcpToken: '',
   mcpUrl: 'http://127.0.0.1:5100/mcp',
-  mcpUrlForDocker: 'http://host.docker.internal:5100/mcp',
-  dockerImage: 'qqbot-opencode-task:latest',
-  dockerHost: '',
-  remoteSsh: '',
-  remoteSshKey: '',
-  remoteWorkRoot: '/opt/qqbot-users',
-  archiveRetentionDays: 5,
-  storageQuotaMB: 500,
-  artifactBaseUrl: '',
-  artifactToken: '',
-  linkTtlMinutes: 10,
-  dockerEnv: {},
-  taskTimeoutSec: 900,
-  taskConcurrency: 3,
   turnTimeoutSec: 240,
   contextMessageCount: 15,
   groupContextBatchEnabled: true,
@@ -223,6 +195,24 @@ export function isOwnerQq(config: Pick<PluginConfig, 'ownerQqs'>, qq: unknown): 
   return id.length > 0 && ownerQqList(config).includes(id)
 }
 
+// 长任务沙箱/远程执行层已移除；旧配置里遗留的字段在加载时清理并写回
+const LEGACY_TASK_KEYS = [
+  'mcpUrlForDocker',
+  'dockerImage',
+  'dockerHost',
+  'remoteSsh',
+  'remoteSshKey',
+  'remoteWorkRoot',
+  'archiveRetentionDays',
+  'storageQuotaMB',
+  'artifactBaseUrl',
+  'artifactToken',
+  'linkTtlMinutes',
+  'dockerEnv',
+  'taskTimeoutSec',
+  'taskConcurrency',
+]
+
 export function loadConfig(configPath: string): PluginConfig {
   const file = resolveConfigFile(configPath)
   try {
@@ -237,6 +227,12 @@ export function loadConfig(configPath: string): PluginConfig {
       if ('adminQqs' in (migrated as Record<string, unknown>)) {
         const copy = { ...(migrated as Record<string, unknown>) }
         delete copy.adminQqs
+        migrated = copy as typeof migrated
+      }
+      // 长任务沙箱配置已移除：清理旧字段，避免面板/保存时继续带上
+      if (LEGACY_TASK_KEYS.some((key) => key in (migrated as Record<string, unknown>))) {
+        const copy = { ...(migrated as Record<string, unknown>) }
+        for (const key of LEGACY_TASK_KEYS) delete copy[key]
         migrated = copy as typeof migrated
       }
       // 主名称必填：旧配置/手写配置为空时回退默认名称，避免人格里出现空名字

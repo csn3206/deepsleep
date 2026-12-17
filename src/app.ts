@@ -5,8 +5,6 @@ import { cleanCqForDisplay, extractReplyTo, extractText, MsgSegment } from './fo
 import { MsgDB } from './msgdb'
 import { OpencodeClient } from './opencode'
 import { SessionController } from './sessions'
-import { TaskRegistry } from './tasks'
-import { TaskExecutor } from './executor'
 import { QqMcpServer } from './mcp'
 import { ControlPanel } from './panel'
 import { DreamMemory } from './dream'
@@ -23,7 +21,7 @@ import { AppLogger, OB11MessageEvent, OutboundActions } from './types'
 export interface AppOptions {
   /** config 目录或 config.json 路径（loadConfig 会自己解析） */
   configPath: string
-  /** 数据目录：messages/、workspaces/、sessions.json、tasks.json、dream.json 都在这里 */
+  /** 数据目录：messages/、workspaces/、sessions.json、dream.json、identity.json 都在这里 */
   dataPath: string
   logger?: AppLogger
   /** 出站动作（send_msg 等）：独立服务注入 OneBot WS，测试注入 mock */
@@ -36,8 +34,6 @@ export interface App {
   db: MsgDB
   oc: OpencodeClient
   sessions: SessionController
-  tasks: TaskRegistry
-  executor: TaskExecutor
   dream: DreamMemory
   stickers: StickerStore
   identity: IdentityStore
@@ -81,17 +77,6 @@ export async function createApp(options: AppOptions): Promise<App> {
   const groupContext = new GroupContext(options.dataPath, identity, (m, ...x) => logger.warn(m, ...x))
   sessions.attachIdentity(identity)
   sessions.attachGroupContext(groupContext)
-  const tasks = new TaskRegistry(options.dataPath)
-  const executor = new TaskExecutor({
-    config,
-    tasks,
-    sessions,
-    db,
-    oc,
-    dataPath: options.dataPath,
-    sendToScope: (scope, text) => sessions.sendTextToScope(scope, text),
-    log: (m, ...a) => logger.info(m, ...a),
-  })
   const dream = new DreamMemory({
     config,
     db,
@@ -135,13 +120,11 @@ export async function createApp(options: AppOptions): Promise<App> {
     config,
     db,
     sessions,
-    tasks,
     mutes: sessions.mutes,
     stickers,
     reminders,
     identity,
     groupContext,
-    enqueueTask: (rec) => executor.enqueue(rec),
     log: (m, ...a) => logger.warn(m, ...a),
   })
   await mcp.start()
@@ -153,7 +136,6 @@ export async function createApp(options: AppOptions): Promise<App> {
     sessions,
     db,
     oc,
-    tasks,
     dream,
     stickers,
     log: (m, ...a) => logger.info(m, ...a),
@@ -165,12 +147,6 @@ export async function createApp(options: AppOptions): Promise<App> {
   oc.subscribeEvents((ev) => {
     void sessions.handleOpencodeEvent(ev).catch((e) => logger.error('opencode 事件处理失败', e))
   }, () => active)
-
-  executor.recoverQueued()
-  const reminderTimer = setInterval(() => {
-    void executor.checkExpiryReminders()
-  }, 3600_000)
-  setTimeout(() => void executor.checkExpiryReminders(), 30_000)
 
   let stopped = false
   // 网关重连/重复投递防护：同一 message_id 短时间内只处理一次
@@ -243,7 +219,6 @@ export async function createApp(options: AppOptions): Promise<App> {
     stopped = true
     active = false
     reminderScheduler.stop()
-    clearInterval(reminderTimer)
     sessions.stopGroupContextBatch()
     dream.stop()
     panel.stop()
@@ -259,8 +234,6 @@ export async function createApp(options: AppOptions): Promise<App> {
     onEvent,
     oc,
     sessions,
-    tasks,
-    executor,
     dream,
     stickers,
     mcp,

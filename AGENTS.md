@@ -8,8 +8,8 @@ DeepSleep 是一个运行在 **OpenCode 2.1.4** 上的 QQ 群聊 Agent 框架，
 
 - 通过 OneBot v11 WebSocket 连接 QQ 网关（SnowLuma / NapCat 等），收发群聊和私聊
 - 每个群/每个私聊维护独立、长期延续的 OpenCode session；每轮把最近上下文交给 Agent
-- Agent 通过 MCP 工具发送 QQ 消息/表情/语音、查询聊天记录、设置提醒、提交沙箱任务
-- 复杂任务交给 Docker 沙箱执行，结果回群/私聊；远程执行层 `deepsleep-runner`（Worker）已停止维护，代码保留但不再扩展；Dream Memory 定期整理长期记忆
+- Agent 通过 MCP 工具发送 QQ 消息/表情/语音、查询聊天记录、设置提醒、查询跨会话群上下文
+- DeepSleep 只做即时聊天、查资料和轻量工具调用；后台长任务、Docker/远程沙箱、产物下载均已移除，远程执行层 `deepsleep-runner` 已归档；Dream Memory 定期整理长期记忆
 - 控制面板提供配置、会话、模型、表情、记忆等管理能力
 
 ## 快速开始
@@ -37,8 +37,7 @@ node dist-service/index.mjs
 - `src/group-context.ts`：为私聊工作区生成 `group-context/`（群索引 + 各群 MEMORY 快照）
 - `src/agentsmd.ts`：每个群/私聊工作区的 AGENTS.md 人格与规则生成器
 - `src/opencode.ts`：OpenCode V2 HTTP 客户端 + SSE 事件订阅
-- `src/mcp.ts`：22 个 MCP 工具（模型可见名带 `qqbot_` 前缀；含私聊跨群查询的 `list_my_groups` / `query_group_chat` / `get_group_memory`）
-- `src/executor.ts` / `tasks.ts`：本地/远程 Docker 任务沙箱与任务注册表（远程执行层 `deepsleep-runner` 已停止维护，后续只保证现有代码不回归）
+- `src/mcp.ts`：18 个 MCP 工具（模型可见名带 `qqbot_` 前缀；含私聊跨群查询的 `list_my_groups` / `query_group_chat` / `get_group_memory`）
 - `src/dream.ts`：梦境记忆调度
 - `src/panel.ts` / `panel.html`：控制面板后端/前端
 - `src/config.ts`：配置默认值、模型迁移、保存
@@ -53,7 +52,8 @@ node dist-service/index.mjs
 5. 消息库按 scope+天分文件；新增列必须考虑旧库迁移（`ALTER TABLE`）。
 6. OpenCode 的图片附件请求结构是 `PromptInput.FileAttachment { uri }`；响应体才是 `{ data, mime, source }`，不要把响应体当请求体。
 7. `AGENTS.md` 工作区文件由 `ensureWorkspaceFiles` 内容变化时重写；`opencode.json.instructions`（MEMORY.md）是 session 级快照，改 MEMORY.md 需要新 session 或 compact 后才生效。
-8. 任何配置/人格/模型改动都要考虑旧配置兼容；`adminQqs` 已迁移为 `ownerQqs`，不要重新引入旧叫法。
+8. 任何配置/人格/模型改动都要考虑旧配置兼容；`adminQqs` 已迁移为 `ownerQqs`，不要重新引入旧叫法；旧配置里遗留的任务沙箱字段由 `LEGACY_TASK_KEYS` 在加载时自动清理。
+9. **不再支持长任务**：不要重新引入任务提交/列表/下载链接工具、Docker/远程执行器、`x-qqbot-task` 或相关配置；人格里也要明确告知模型不能承诺后台任务。
 
 ## 私聊会话与跨会话身份
 
@@ -61,10 +61,10 @@ node dist-service/index.mjs
 - `identity.ts` 记录「同一个 QQ 在哪些群里出现过」（群号、群名、群名片、角色、首次/最近活跃、消息数），持久化到 `data/identity.json`；只记关系不搬内容。
 - 私聊工作区会生成 `group-context/index.md` 与 `group-context/<群号>/MEMORY.md`（最近 20 个群的只读快照，不再有权时自动清理）。
 - 私聊人格额外注入「跨会话身份」段，列出可访问的群；MCP 侧 `list_my_groups` / `query_group_chat` / `get_group_memory` 只在私聊可用，并按 identity 校验群关系，非成员群直接拒绝。
-- 群会话只能查自己群：这些跨群工具在群 scope 下一律拒绝；沙箱任务模式也拒绝跨群查询。
+- 群会话只能查自己群：这些跨群工具在群 scope 下一律拒绝。
 - 群记忆与私聊记忆仍然各自独立，跨会话只做索引与授权。
 - 私聊消息不走群聊批量窗口，到达即组装 prompt；上下文条数用 `contextMessageCount`，标题为 `[最近私聊内容]`。
-- 私聊人格由 `buildPrivateAgentsMd` 单独追加：每条都要回、不要 `[SILENT]`、不套用群聊 @/批量规则，并强调任务详情只对任务属主可见。
+- 私聊人格由 `buildPrivateAgentsMd` 单独追加：每条都要回、不要 `[SILENT]`、不套用群聊 @/批量规则。
 - 私聊同样受 `ownerQqs` 管理命令权限、pending 清单、图片附件和串行发送队列约束。
 
 ## 安全与开源边界

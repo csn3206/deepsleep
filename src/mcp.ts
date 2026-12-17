@@ -1,5 +1,4 @@
 import http from 'node:http'
-import crypto from 'node:crypto'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { z } from 'zod'
@@ -7,7 +6,6 @@ import { PluginConfig } from './config'
 import { MsgDB, dayKey } from './msgdb'
 import { sanitizeOutgoingText } from './format'
 import { SessionController } from './sessions'
-import { TaskRec, TaskRegistry } from './tasks'
 import { MuteStore } from './mutes'
 import { StickerStore } from './stickers'
 import { ReminderStore } from './reminders'
@@ -18,13 +16,11 @@ interface McpDeps {
   config: PluginConfig
   db: MsgDB
   sessions: SessionController
-  tasks: TaskRegistry
   mutes: MuteStore
   stickers: StickerStore
   reminders: ReminderStore
   identity: IdentityStore
   groupContext: GroupContext
-  enqueueTask: (rec: TaskRec) => void
   log: (msg: string, ...args: unknown[]) => void
 }
 
@@ -97,7 +93,6 @@ async function searchWeb(query: string, limit: number): Promise<{ title: string;
 }
 export class QqMcpServer {
   private server: http.Server | null = null
-  private issuedLinks = new Map<string, { url: string; exp: number }>()
 
   constructor(private deps: McpDeps) {}
 
@@ -145,9 +140,9 @@ export class QqMcpServer {
     }).join('\n')
   }
 
-  private buildServer(scope: string, taskMode: boolean): McpServer {
-    const { sessions, tasks, enqueueTask, identity, groupContext } = this.deps
-    const mcp = new McpServer({ name: 'qqbot', version: '0.2.0' })
+  private buildServer(scope: string): McpServer {
+    const { sessions, identity, groupContext } = this.deps
+    const mcp = new McpServer({ name: 'qqbot', version: '0.3.0' })
 
     mcp.registerTool(
       'send_message',
@@ -163,7 +158,6 @@ export class QqMcpServer {
       },
       async ({ text: t, reply_to, reply_to_qq, reply_to_text, at_qq }) => {
         if (!scope) return text('错误: 未知对话上下文')
-        if (taskMode) return text('错误: 沙箱任务中不能发消息')
         const cfg = this.deps.config
         const maxChars = Math.max(20, cfg.maxCharsPerMessage || 200)
         const maxLines = Math.max(1, cfg.maxLinesPerReply || 4)
@@ -222,7 +216,6 @@ export class QqMcpServer {
       },
       async ({ sticker, reply_to, reply_to_qq, reply_to_text }) => {
         if (!scope) return text('错误: 未知对话上下文')
-        if (taskMode) return text('错误: 沙箱任务中不能发消息')
         const reply = this.resolveReply(scope, reply_to, reply_to_qq, reply_to_text)
         const record = this.deps.stickers.findEnabled(sticker)
         if (!record) {
@@ -246,7 +239,6 @@ export class QqMcpServer {
       },
       async ({ sticker }) => {
         if (!scope) return text('错误: 未知对话上下文')
-        if (taskMode) return text('错误: 沙箱任务中不能读写工作区')
         try {
           const info = await sessions.prepareStickerImage(scope, String(sticker))
           return text('表情「' + info.label + '」的图片已保存到工作目录：' + info.relPath + '。用 read 工具查看图片内容（看不了图就用 vision-bridge 子代理），看完再决定要不要 qqbot_send_sticker。')
@@ -267,7 +259,6 @@ export class QqMcpServer {
       },
       async ({ text: t, sing }) => {
         if (!scope) return text('错误: 未知对话上下文')
-        if (taskMode) return text('错误: 沙箱任务中不能发消息')
         const content = String(t ?? '').trim()
         if (!content) return text('错误: 语音文本为空')
         try {
@@ -287,7 +278,6 @@ export class QqMcpServer {
       },
       async ({ description }) => {
         if (!scope) return text('错误: 未知对话上下文')
-        if (taskMode) return text('错误: 沙箱任务中不能改声音')
         try {
           const saved = sessions.setVoiceForScope(scope, String(description ?? ''))
           return text(saved ? '已设置这个会话的声音：' + saved : '已恢复默认声音')
@@ -305,7 +295,6 @@ export class QqMcpServer {
       },
       async ({ qq }) => {
         if (!scope) return text('错误: 未知对话上下文')
-        if (taskMode) return text('错误: 沙箱任务中不能发消息')
         const target = qq ? String(qq) : scope.startsWith('private-') ? scope.slice(8) : ''
         if (!target) return text('错误: 群聊里需要指定要戳的 QQ 号')
         try {
@@ -329,7 +318,6 @@ export class QqMcpServer {
       },
       async ({ minutes, text: reminderText, at_qq }) => {
         if (!scope) return text('错误: 未知对话上下文')
-        if (taskMode) return text('错误: 沙箱任务中不能设置提醒')
         const cfg = this.deps.config
         if (!cfg.remindersEnabled) return text('错误: 定时提醒未启用')
         const mins = Number(minutes)
@@ -479,7 +467,6 @@ export class QqMcpServer {
       async ({ group_id, keyword, hours, limit }) => {
         const qq = privateQqOf(scope)
         if (!qq) return text('错误: 这个工具只能在私聊里使用')
-        if (taskMode) return text('错误: 沙箱任务中不允许跨群查询')
         if (!identity.isMember(qq, group_id)) return text('错误: 你不在群 ' + group_id + ' 里，不能查看该群记录')
         const hoursSafe = Math.min(Math.max(Number(hours ?? 24) || 24, 1), 168)
         const limitSafe = Math.min(Math.max(Number(limit ?? 30) || 30, 1), 50)
@@ -496,104 +483,10 @@ export class QqMcpServer {
       async ({ group_id }) => {
         const qq = privateQqOf(scope)
         if (!qq) return text('错误: 这个工具只能在私聊里使用')
-        if (taskMode) return text('错误: 沙箱任务中不允许跨群查询')
         if (!identity.isMember(qq, group_id)) return text('错误: 你不在群 ' + group_id + ' 里，不能查看该群记忆')
         const memory = groupContext.readGroupMemory(group_id)
         if (!memory) return text('这个群还没有整理过长期记忆（MEMORY.md 不存在）')
         return text(memory.slice(0, 4000))
-      }
-    )
-
-    mcp.registerTool(
-      'submit_task',
-      {
-        description: '把复杂任务提交给后台沙箱执行（探索代码、跑命令、查资料等）。提交后立即返回，完成后系统会自动把结论发到群里、详细结果私聊发给提问的人。',
-        inputSchema: { task: z.string().describe('任务描述，写清楚要做什么、相关的上下文') },
-      },
-      async ({ task }) => {
-        if (!scope) return text('错误: 未知对话上下文')
-        if (taskMode) return text('错误: 沙箱任务不能嵌套提交任务')
-        const trigger = sessions.triggerOf(scope)
-        if (!trigger || !trigger.userId) return text('错误: 找不到任务发起人')
-        const rec = tasks.create({
-          owner_qq: String(trigger.userId),
-          group_id: trigger.groupId !== null ? String(trigger.groupId) : null,
-          message_id: trigger.messageId || null,
-          scope,
-          task,
-        })
-        enqueueTask(rec)
-        return text(`任务已受理，编号 ${rec.task_id}`)
-      }
-    )
-
-    mcp.registerTool(
-      'list_tasks',
-      { description: '查询当前私聊对象自己发起过的任务列表（仅私聊可用）', inputSchema: {} },
-      async () => {
-        if (!scope.startsWith('private-')) return text('错误: 请在私聊中查询任务')
-        const list = tasks.byOwner(scope.slice(8)).slice(0, 20)
-        if (list.length === 0) return text('你还没有提交过任务')
-        return text(
-          list
-            .map((t) => {
-              const statusText = { queued: '排队中', running: '执行中', done: '已完成', error: '出错了' }[t.status]
-              return `${t.task_id} [${statusText}] ${t.task.slice(0, 50)}${t.summary ? ` —— ${t.summary}` : ''}`
-            })
-            .join('\n')
-        )
-      }
-    )
-
-    mcp.registerTool(
-      'get_task_detail',
-      {
-        description: '查看某个任务的详细状态和结果（只能查自己发起的任务）',
-        inputSchema: { task_id: z.string() },
-      },
-      async ({ task_id }) => {
-        const rec = tasks.get(task_id)
-        if (!rec) return text('错误: 任务不存在')
-        if (!scope.startsWith('private-') || rec.owner_qq !== scope.slice(8)) {
-          return text(`任务 ${task_id} 当前状态: ${rec.status}（详细内容只有任务发起人可以查看）`)
-        }
-        const parts = [`任务 ${rec.task_id}`, `状态: ${rec.status}`, `内容: ${rec.task}`]
-        if (rec.summary) parts.push(`结论: ${rec.summary}`)
-        if (rec.result) parts.push(`结果:\n${rec.result.slice(0, 4000)}`)
-        if (rec.error) parts.push(`错误: ${rec.error}`)
-        return text(parts.join('\n'))
-      }
-    )
-
-    mcp.registerTool(
-      'get_download_link',
-      {
-        description: '为当前私聊对象生成其任务产物的临时下载链接（签名有过期时间）。不传 task_id 时取最近一次有产物的任务。',
-        inputSchema: { task_id: z.string().optional().describe('任务编号，不传取最近') },
-      },
-      async ({ task_id }) => {
-        if (!scope.startsWith('private-')) return text('错误: 请在私聊中使用')
-        const { config } = this.deps
-        if (!config.artifactBaseUrl || !config.artifactToken) return text('错误: 产物下载服务未配置')
-        const owner = scope.slice(8)
-        const rec = task_id
-          ? tasks.get(task_id)
-          : tasks.byOwner(owner).find((t) => t.artifact_file)
-        if (!rec) return text('没有找到对应的任务')
-        if (rec.owner_qq !== owner) return text('只能下载自己的任务产物')
-        if (!rec.artifact_file) return text('这个任务没有产物包')
-        const now = Math.floor(Date.now() / 1000)
-        const existing = this.issuedLinks.get(rec.task_id)
-        if (existing && existing.exp > now) {
-          const leftMin = Math.ceil((existing.exp - now) / 60)
-          return text(`之前的链接还没失效（还剩约${leftMin}分钟），继续用这个：\n${existing.url}`)
-        }
-        const exp = now + config.linkTtlMinutes * 60
-        const rel = `${owner}/archive/${rec.artifact_file}`
-        const sig = crypto.createHmac('sha256', config.artifactToken).update(`${rel}:${exp}`).digest('hex')
-        const url = `${config.artifactBaseUrl.replace(/\/$/, '')}/${rel}?exp=${exp}&sig=${sig}`
-        this.issuedLinks.set(rec.task_id, { url, exp })
-        return text(`下载链接（${config.linkTtlMinutes}分钟内有效）：\n${url}`)
       }
     )
 
@@ -653,8 +546,7 @@ export class QqMcpServer {
           return
         }
         const scope = String(req.headers['x-qqbot-scope'] ?? '')
-        const taskMode = req.headers['x-qqbot-task'] === '1'
-        const mcp = this.buildServer(scope, taskMode)
+        const mcp = this.buildServer(scope)
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
         res.on('close', () => {
           void transport.close()

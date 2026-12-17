@@ -3,7 +3,7 @@
 > **只部署独立服务形态**：机器人是独立 Node 进程，通过 OneBot v11 WebSocket 连接 QQ 网关（推荐 SnowLuma，兼容 NapCat 等 OneBot v11 实现）。
 > 更新只需重启 bot 进程，不动 QQ/网关进程。旧的 NapCat 进程内插件形态已停止维护。
 >
-> **维护状态**：远程任务执行层 `deepsleep-runner`（Worker）已停止维护。下文方式 C（远程 Docker）、第 9 节任务镜像与远程产物下载链接等章节仅保留给现有部署参考，不再更新；新部署建议使用本机 Docker（方式 A/B）或仅使用聊天能力。
+> **能力范围**：DeepSleep 已移除后台长任务、Docker/远程沙箱与产物下载能力；远程执行层 `deepsleep-runner` 已停止维护并归档。部署只需要 Node.js、OpenCode 和 OneBot 网关，无需 Docker。
 
 ## 0. 前置检查
 
@@ -25,102 +25,10 @@ npm i -g pnpm
 winget install Git.Git -e --accept-source-agreements --accept-package-agreements
 ```
 
-### Docker（三选一）
-
-**方式 A：Docker Desktop（本机，推荐于支持虚拟化的机器）**
-- 下载 https://www.docker.com/products/docker-desktop/ 安装，设置里选 WSL2 后端，启动。
-- 注意：Windows Server 不在 Docker Desktop 官方支持列表，实测 2022 可装可跑；商业用途注意授权。
-
-**方式 B：WSL2 + Docker Engine（本机）**
-```powershell
-wsl --install -d Ubuntu-22.04   # 需重启
-# 进 WSL 后：curl -fsSL https://get.docker.com | bash; sudo service docker start
-```
-> 方式 B 时容器里 `host.docker.internal` 指向的是 WSL 虚拟机而非 Windows 宿主机，
-> 服务配置 `mcpUrlForDocker` 要改成 `http://<Windows主机IP>:5100/mcp`，且 `mcpHost` 要设 `0.0.0.0`。
-
-**方式 C：远程 Docker 主机（已停止维护，仅保留给现有部署参考）**
-> 云服务器若是 KVM 且没开嵌套虚拟化（coreinfo 看 SVM/NP 为 `-`），方式 A/B 都跑不了，
-> 就用另一台能跑 Linux docker 的机器。**注意：远程主机与本机通常不在同一内网（跨公网），按下面的安全要点做。**
->
-> **推荐境外（如香港）主机**：任务的重网络活动（GitHub clone、npm/pip 拉包、访问 opencode.ai）都发生在远程主机本地，
-> 境外直连外网更快更稳；回本机的只有 MCP 轻量调用（走隧道）和最终文本结果，延迟无感。
-> 注意远程主机回程 SSH 隧道要稳（选到本机线路好的机房），隧道断了只是容器查不了聊天记录，不影响主链路。
-
-远程 Linux 主机上（HK 侧组件已拆到独立仓库 [deepsleep-runner](https://github.com/csn3206/deepsleep-runner)，已停止维护；以下步骤仅保留给现有部署参考）：
-```bash
-# 一键脚本（含 clone、build、HK->Windows 隧道 systemd 服务）：
-curl -fsSL https://raw.githubusercontent.com/csn3206/deepsleep-runner/master/script/setup-hk.sh | sudo bash -s <Windows服务器IP> <Windows_SSH用户名> <MCP_TOKEN>
-```
-
-**C-1. 本机 → 远程 docker 的连接（不要用裸 TCP 2375 出公网！）**
-
-跨公网链路抖（3 秒级延迟、频繁重置）时，**不要**用 `ssh://` 直接当 DOCKER_HOST——
-那会让每条 docker 命令都新建一次 SSH 连接，每次都付握手延迟，链路一抖命令就失败。
-正确做法：**一条持久 SSH 隧道复用所有 docker 流量**，握手只付一次，断了由托管服务自动重连。
-
-```bash
-# HK 主机：docker 加监听 127.0.0.1:2375（仅回环，不暴露公网；setup-hk.sh 已自动完成）
-# /etc/systemd/system/docker.service.d/listen-local.conf:
-#   [Service]
-#   ExecStart=
-#   ExecStart=/usr/bin/dockerd -H fd:// -H tcp://127.0.0.1:2375
-```
-
-```powershell
-# Windows 服务器：配好到 HK 的 SSH 密钥免密（ssh-keygen + 公钥加到 HK 的 authorized_keys）
-# 起持久 docker 隧道，并用计划任务托管（开机自启）：
-schtasks /create /tn "qqbot-docker-tunnel" /sc onlogon /rl highest /f `
-  /tr "ssh -N -L 2375:127.0.0.1:2375 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes <HK用户>@<HK_IP>"
-
-# 现在就启动一次（验证）：
-Start-Process -WindowStyle Hidden ssh -ArgumentList '-N','-L','2375:127.0.0.1:2375','-o','ServerAliveInterval=15','<HK用户>@<HK_IP>'
-docker -H tcp://127.0.0.1:2375 version    # 能连上 HK 的 docker 即成功
-```
-
-服务配置（见第 8 节）：
-- `dockerHost`: `tcp://127.0.0.1:2375`（走隧道）
-- `remoteSsh`: `<HK用户>@<HK_IP>`（远程文件操作走独立 SSH：建目录/解压/归档；与 docker 隧道分离，互不影响）
-
-**C-2. 远程容器 → 本机 MCP 的连接（二选一）**
-
-方案 C-2a（推荐，MCP 不出公网）：SSH 隧道
-```powershell
-# Windows 服务器：启用 OpenSSH Server（设置 > 可选功能，或）
-Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
-Set-Service sshd -StartupType Automatic; Start-Service sshd
-```
-```bash
-# 远程 docker 主机：跑持久正向隧道（建议 systemd/supervisor 托管，断线重连）
-ssh -N -L 5100:127.0.0.1:5100 user@<Windows服务器IP> \
-  -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes
-```
-服务配置保持：`mcpHost: 127.0.0.1`、`mcpUrlForDocker: http://host.docker.internal:5100/mcp`
-（容器经 host-gateway 到达远程主机的 5100 = 隧道入口，转发回本机回环 MCP）
-
-方案 C-2b（简单，MCP 暴露公网但限源 IP）：
-- `mcpHost: 0.0.0.0`
-- `mcpUrlForDocker: http://<Windows服务器公网IP>:5100/mcp`
-- Windows 防火墙：5100 入站只允许远程 docker 主机的 IP
-- 注意：HTTP 明文，mcpToken 会在公网传输（被中间人看到即可调 MCP），介意就用 C-2a
-
-服务配置相应字段（见第 8 节）：
-- `dockerHost`: `ssh://user@<远程主机IP>`（留空则读本机）
-- 远程模式下的任务生命周期（每 QQ 一个可休眠会话）：
-  1. 首个复杂任务：在远程主机为该 QQ 创建容器 `qqbot-user-<QQ>`（挂载 `/opt/qqbot-users/<QQ>/home` 和 `workspace`），用 `opencode run --standalone --format json --model ...` 建立 session
-  2. 任务完成：`docker stop` 容器（不再占用 CPU/内存）→ workspace 产物压缩到 `archive/workspace-<时间>.tar.gz` → 清空 workspace
-  3. 同 QQ 再次提交任务：唤醒同一容器、解压最近归档，在上述命令后保留 `--continue` 延续之前的 session（上下文不断）
-  4. 执行器从 NDJSON 输出中取最后一条 assistant 文本作为结果
-  5. 归档保留 `archiveRetentionDays`（默认 5）天，超期自动清理
-  - `home/` 持久保存该 QQ 的 opencode 数据（含 session 数据库）和个人 token/key（.env 等可手放这里）
-  - 同一 QQ 的任务串行执行（一个容器不能同时跑两个任务），不同 QQ 之间受 `taskConcurrency` 限制
-
 【验证】
 ```powershell
 node --version      # v22.x+
 pnpm --version
-docker run --rm hello-world                          # 方式 A/B
-$env:DOCKER_HOST='ssh://user@<远程主机IP>'; docker run --rm hello-world   # 方式 C
 ```
 
 ## 2. host opencode（上层，常驻）
@@ -258,8 +166,8 @@ QQBOT_DATA=/opt/deepsleep/data node scripts/compact-all.mjs
 
 ## 7b. 从旧部署迁移
 
-- **从 NapCat 网关迁移**：SnowLuma 和 NapCat 都是 OneBot v11，默认 WS 端口都是 3001。装好 SnowLuma、配好同端口和 token 后，服务配置 `onebotUrl`/`onebotToken` 可以不变；消息库、会话、任务数据都在服务自己的数据目录里，无需迁移。
-- **从旧的 NapCat 进程内插件模式迁移**：插件形态已停止维护（`src/index.ts` 已删除）。把旧插件数据目录（`C:\napcat-data\config\plugins\deepsleep\`）下的 `messages`、`sessions.json`、`tasks.json`、`users.json`、`workspaces` 拷到 `C:\qqbot-svc\data\`，配置按第 8 节合并即可。
+- **从 NapCat 网关迁移**：SnowLuma 和 NapCat 都是 OneBot v11，默认 WS 端口都是 3001。装好 SnowLuma、配好同端口和 token 后，服务配置 `onebotUrl`/`onebotToken` 可以不变；消息库、会话数据都在服务自己的数据目录里，无需迁移。
+- **从旧的 NapCat 进程内插件模式迁移**：插件形态已停止维护（`src/index.ts` 已删除）。把旧插件数据目录（`C:\napcat-data\config\plugins\deepsleep\`）下的 `messages`、`sessions.json`、`users.json`、`workspaces` 拷到 `C:\qqbot-svc\data\`，配置按第 8 节合并即可（旧的 `tasks.json` 与 Docker/任务相关配置已不再使用，可忽略或删除）。
 
 ## 8. 配置服务
 
@@ -278,19 +186,6 @@ QQBOT_DATA=/opt/deepsleep/data node scripts/compact-all.mjs
   "mcpHost": "127.0.0.1",
   "mcpToken": "CHANGE_ME_MCP_TOKEN",
   "mcpUrl": "http://127.0.0.1:5100/mcp",
-  "mcpUrlForDocker": "http://host.docker.internal:5100/mcp",
-  "dockerImage": "qqbot-opencode-task:latest",
-  "dockerHost": "",
-  "remoteSsh": "",
-  "remoteWorkRoot": "/opt/qqbot-users",
-  "archiveRetentionDays": 5,
-  "storageQuotaMB": 500,
-  "artifactBaseUrl": "",
-  "artifactToken": "",
-  "linkTtlMinutes": 10,
-  "dockerEnv": {},
-  "taskTimeoutSec": 900,
-  "taskConcurrency": 3,
   "contextMessageCount": 15,
   "replyDelayMinMs": 1200,
   "replyDelayMaxMs": 3000,
@@ -312,20 +207,12 @@ QQBOT_DATA=/opt/deepsleep/data node scripts/compact-all.mjs
 
 - `hostModel`：host 层每个工作区的默认模型，默认 `opencode/deepseek-v4.1-flash-free`；已知旧模型 ID 会在配置加载时自动迁移，旧 session 存了弃用模型则 `/reset`
 - `visionModel`：视觉桥接 subagent（vision-bridge）用的识图模型，默认 `opencode/mimo-v2.6-flash-free`。图片消息会下载到工作目录 `inbox/`，由纯文本主模型通过 **subagent** 工具调桥接代理读图，**不是**直接切换主模型
-- 工作区 opencode.json 使用 `agents` + `system`、`mcp.servers` 和 `codemode: false`。MCP 共 22 个工具，模型可见名带 `qqbot_` 前缀（如 `qqbot_send_message`（支持 `reply_to_qq` + `reply_to_text` 引用解析）、`qqbot_list_stickers`/`qqbot_send_sticker`（收藏表情包）、`qqbot_query_chat_log`、`qqbot_submit_task`），MCP 服务注册名不变
-- `mcpHost`：MCP 服务绑定地址，默认 `127.0.0.1`（回环）。**服务器有公网 IP 直绑网卡时切勿改成 0.0.0.0**；方式 B（WSL2 docker）确需容器访问时才改为 `0.0.0.0` 并配合防火墙只放行容器网段
+- 工作区 opencode.json 使用 `agents` + `system`、`mcp.servers` 和 `codemode: false`。MCP 共 18 个工具，模型可见名带 `qqbot_` 前缀（如 `qqbot_send_message`（支持 `reply_to_qq` + `reply_to_text` 引用解析）、`qqbot_list_stickers`/`qqbot_send_sticker`（收藏表情包）、`qqbot_query_chat_log`、`qqbot_list_my_groups`/`qqbot_query_group_chat`/`qqbot_get_group_memory`），MCP 服务注册名不变
+- `mcpHost`：MCP 服务绑定地址，默认 `127.0.0.1`（回环）。**服务器有公网 IP 直绑网卡时切勿改成 0.0.0.0**；仅本机 OpenCode 访问时保持回环即可
 - `opencodePassword` 必须等于第 2 步显式设置的 `OPENCODE_PASSWORD`，不能为空或写成可选项
-- `dockerHost`：留空 = 本机 docker；方式 C 填 `tcp://127.0.0.1:2375`（走持久 SSH 隧道，见方式 C-1）
-- `remoteSsh`：方式 C 必填，`<HK用户>@<HK_IP>`，远程文件操作（建目录/解压/归档）走这条 SSH
-- `remoteSshKey`：可选，私钥绝对路径（如 `C:\qqbot-svc\hk_key`）。**服务进程若以非交互式用户启动（计划任务/服务），ssh 可能找不到 `~/.ssh` 里的密钥导致 BatchMode 失败——此时务必显式配置此项**，密钥用 `ssh-keygen -t ed25519 -f C:\qqbot-svc\hk_key -N '""'` 生成，公钥加到 HK 的 authorized_keys
-- `storageQuotaMB`：每个 QQ 的持久目录（home+workspace+archive）总配额，默认 500MB，超了从最旧归档开始删
-- `artifactBaseUrl` / `artifactToken` / `linkTtlMinutes`：产物下载服务（见 9.1 节）；链接为 HMAC 签名临时链接，默认 10 分钟有效，有效期内重复索要返回同一链接（不重复生成），失效后才能生成新链接
-- `archiveRetentionDays`：产物归档留存天数（默认 5），**每次该 QQ 的 session 被激活会自动刷新最近归档的过期时间**
 - `replyDelayMinMs` / `replyDelayMaxMs` 默认 `1200` / `3000` 毫秒（发送间隔，模拟真人打字），`maxLinesPerReply` 默认 `4`
 - `panelEnabled` / `panelHost` / `panelPort` / `panelToken`：控制面板（见 8.1 节）。默认开启、只绑 `127.0.0.1:5101`；**远程访问必须设 `panelToken`**
 - `dreamMemoryEnabled` / `dreamMemoryWindowStartHour` / `dreamMemoryWindowStartMinute` / `dreamMemoryWindowEndHour` / `dreamMemoryWindowEndMinute` / `dreamMemoryIdleMinutes`：梦境记忆（见 8.2 节）。默认窗口 02:00–05:00（服务器本地时区），窗口内按群随机挑时间，群内 30 分钟无新消息才整理；到 05:00 强制整理。`dreamMaxTranscriptChars` 限单次喂入的聊天记录字符数，`dreamMemoryMaxChars` 限 MEMORY.md 目标字数
-- `dockerEnv`：**用免费模型时留空 `{}` 即可**；要给容器换付费模型时才填 key（如 `ANTHROPIC_API_KEY`），同时调整 deepsleep-runner 的模型配置并重新 build 镜像
-- 方式 B（WSL2 docker）时 `mcpUrlForDocker` 改为 `http://<Windows主机IP>:5100/mcp`；方式 C 改为 `http://<本机IP>:5100/mcp`
 - 改完重启机器人服务生效
 
 ## 8.1 控制面板（推荐开启）
@@ -373,43 +260,9 @@ QQBOT_DATA=/opt/deepsleep/data node scripts/compact-all.mjs
 
 【验证】面板打开任一有 session 的群会话 → 「梦境记忆」卡片应显示上次整理时间/记忆字数/是否已压缩；点击「立即整理」后 1-3 分钟出现结果，工作区文件中 MEMORY.md 内容被更新。
 
-## 9. 构建任务沙箱镜像
+## 9. 部署完成检查单
 
-镜像构建文件（Dockerfile + 容器内 opencode.json）在远程执行层仓库 [deepsleep-runner](https://github.com/csn3206/deepsleep-runner) 的 `docker/` 目录（该仓库已停止维护）。**远程 deepsleep-runner 镜像必须升级到 OpenCode 2.1.4，旧镜像不可继续用于新任务协议。**
-
-- 方式 A/B（本机 docker）：clone deepsleep-runner 后 `docker build -t qqbot-opencode-task:latest docker/`
-- 方式 C（远程主机）：HK 主机跑 `setup-hk.sh` 时构建镜像；升级后必须重新构建并确认版本，不能沿用旧镜像
-- 任务统一使用 `opencode run --standalone --format json --model ...`，远程续跑保留 `--continue`；执行器读取 NDJSON 最后一条 assistant 文本
-
-【验证】
-```powershell
-docker run --rm --entrypoint opencode qqbot-opencode-task:latest --version   # 必须为 2.1.4
-docker run --rm `
-  -e QQBOT_MCP_URL=http://host.docker.internal:5100/mcp `
-  -e MCP_TOKEN=CHANGE_ME_MCP_TOKEN `
-  -e QQBOT_SCOPE=group-0 `
-  qqbot-opencode-task:latest run --standalone --format json --model opencode/deepseek-v4.1-flash-free "回复两个字：你好"
-# 期望 NDJSON 最后的 assistant 文本包含"你好"（容器里同样走 zen 免费模型，无需 key）
-```
-
-## 9.1 产物下载服务（远程模式 + 域名，可选但推荐）
-
-给 HK 主机绑一个域名后，群友可以找机器人要任务产物（workspace 打包 tar.gz）的**临时下载链接**。
-
-```bash
-# HK 主机上（deepsleep-runner 仓库目录里）：
-sudo bash script/setup-artifacts.sh <域名> <ARTIFACT_TOKEN>
-# 脚本会做：装 node+caddy → artifact-server 常驻(127.0.0.1:8080) → Caddy 反代
-```
-
-- **域名走 Cloudflare 代理（橙云，推荐）**：TLS 在 CF 边缘终结，源站 Caddy 只开 80（脚本已按此配置），CF 面板 SSL/TLS 模式选 Full。CF 免费版 100MB 限制只管**上传**方向，产物下载不受影响，还能隐藏源站 IP
-- **灰云直连**：把 Caddyfile 的 `http://` 前缀去掉（Caddy 自动签 TLS）。源站 IP 会随域名解析暴露，脚本已自动配 ufw 只放行 22/80/443；建议再给 sshd 关密码登录（`PasswordAuthentication no`，前提是密钥已配好）
-- 链接机制：服务按需 HMAC 签名生成（`?exp=&sig=`），默认 24 小时有效（`linkTtlHours`），**机器人不主动发链接，用户私聊索要时才生成**；产物到期前一天机器人会主动私聊提醒用户留存
-- 服务配置填 `artifactBaseUrl: "https://<域名>"` 和 `artifactToken`（与脚本参数一致），重启服务生效
-
-## 10. 部署完成检查单
-
-- [ ] `opencode --version` 与任务镜像内版本均为 2.1.4
+- [ ] `opencode --version` 为 2.1.4
 - [ ] `curl.exe -u opencode:PASS http://127.0.0.1:4096/api/info` 返回 200（也可用 `/api/session/active`）
 - [ ] 控制面板 `http://127.0.0.1:5101/` 可打开，能列出会话、保存一次配置（设置了 panelToken 时记得带上）
 - [ ] 群会话工作区已有 `MEMORY.md`，面板会话详情「梦境记忆」卡片存在（可点一次「立即整理」验证端到端）
@@ -417,7 +270,6 @@ sudo bash script/setup-artifacts.sh <域名> <ARTIFACT_TOKEN>
 - [ ] `curl.exe -s -X POST -H "authorization: Bearer MCP_TOKEN" -H "content-type: application/json" -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{},\"clientInfo\":{\"name\":\"c\",\"version\":\"1\"}}}' http://127.0.0.1:5100/mcp` 返回 JSON（不是 401/404）
 - [ ] QQ 在线，机器人在测试群里
 - [ ] 日志有 `[qqbot] 初始化完成`
-- [ ] `docker images | Select-String qqbot-opencode-task` 有镜像
 
 全部打勾后即可开始实际群聊验证。
 
@@ -429,7 +281,7 @@ SnowLuma 采用 hook 注入桌面 QQ 的方式，客户端行为与正常 QQ 一
 
 - 机器人用**小号**；分句限速（本服务的随机间隔/合并逻辑）仍是第一道防线
 - 群内少发链接（链接是重点审查对象），不要用机器人号加来源不明的群
-- 被踢下线后重新扫码登录即可；本服务的会话/任务状态都在自己数据目录，不受影响
+- 被踢下线后重新扫码登录即可；本服务的会话状态都在自己数据目录，不受影响
 - SnowLuma hook 与 QQ 版本强相关：QQ 自动升级后 hook 可能失效，等 SnowLuma 更新或回退 QQ 版本
 - 更细的风控/部署说明以 SnowLuma 官方文档与其用户群为准
 
@@ -439,9 +291,7 @@ SnowLuma 采用 hook 注入桌面 QQ 的方式，客户端行为与正常 QQ 一
 |---|---|
 | 服务连不上网关 | 检查 SnowLuma WebUI 的 OneBot WebSocket 配置（127.0.0.1:3001 + token 与 config.json 一致）；服务日志看 WS 连接错误 |
 | SnowLuma hook 注入失败 | 确认 SnowLuma 与 QQ 同一 Windows 用户/权限；QQ 版本是否在 SnowLuma 支持范围；看 WebUI/控制台日志 |
-| 服务启动报 MCP 端口占用 | 5100 被占：三处配置（mcpPort/mcpUrl/mcpUrlForDocker）一起改 |
+| 服务启动报 MCP 端口占用 | 5100 被占：配置里的 `mcpPort` 与 `mcpUrl` 一起改 |
 | @机器人没反应 | 看日志 opencode 请求报错：401=密码不对；ECONNREFUSED=serve 没起；没报错但没回复=模型问题，手动跑 `opencode run --model opencode/deepseek-v4.1-flash-free "hi"` 排查 |
 | zen 免费模型报 "usage limit reached" | 免费模型有额度限制（几小时重置），密集测试时悠着点；或 `opencode auth login` 登录 zen 账号提额/换付费模型 |
-| 任务 error "沙箱环境不可用" | 服务进程调不到 docker：确认 Docker Desktop 在跑；QQ 进程环境与当前用户一致（docker CLI 在 PATH 里） |
-| 容器连不上 MCP | Docker Desktop 自带 host.docker.internal；WSL2 方式见第 1 节说明；Windows 防火墙放行 5100 |
 | 服务器重启后全挂了 | 计划任务（opencode-serve / SnowLuma / qqbot-svc）是否都建成 onlogon；服务器需自动登录或改任务为不管登录与否都运行 |

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>DeepSleep 控制面板</title>
-<meta name="description" content="QQ 群 AI 机器人本地控制面板：会话、任务、配置与运行状态。">
+<meta name="description" content="QQ 群 AI 机器人本地控制面板：会话、配置与运行状态。">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2308090a'/%3E%3Crect x='6.5' y='9' width='19' height='15' rx='5' fill='none' stroke='%23f7f8f8' stroke-width='1.5'/%3E%3Cpath d='M11 14.5l2.5 2.2-2.5 2.2M16 18.9h5' fill='none' stroke='%23f7f8f8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='16' cy='9' r='1.6' fill='%235e6ad2'/%3E%3C/svg%3E">
 <style>
@@ -916,7 +916,7 @@ button.side-row{background:transparent}
 .empty-note{font-size:10px;line-height:1.65;color:var(--meta);padding:12px 13px}
 .side-card .empty-note{padding:12px 13px}
 .cnt-warn{color:color-mix(in oklab,var(--warn) 68%,var(--fg));border-color:color-mix(in oklab,var(--warn) 22%,transparent)}
-.task-error-line{font-family:var(--font-mono);font-size:8.5px;line-height:1.6;color:color-mix(in oklab,var(--danger) 20%,var(--fg));padding:5px 6px;border-radius:3px;background:color-mix(in oklab,var(--danger) 5%,transparent);margin-top:3px}
+.error-line{font-family:var(--font-mono);font-size:8.5px;line-height:1.6;color:color-mix(in oklab,var(--danger) 20%,var(--fg));padding:5px 6px;border-radius:3px;background:color-mix(in oklab,var(--danger) 5%,transparent);margin-top:3px}
 .copy-state{font-size:9px;color:var(--meta)}
 
 /* ── config ─────────────────────────────────────────────────────── */
@@ -1570,8 +1570,8 @@ var modalFocus=[];
 function buildMock(){
   var NOW=Math.floor(Date.now()/1000);
   var BOT="DeepSleep", BOTQQ='999999';
-  var cfg={proactiveEnabled:true,"botName":"DeepSleep","botNameEn":"","ownerQqs":"","onebotUrl":"ws://127.0.0.1:3001","onebotToken":"","hostModel":"opencode/deepseek-v4.1-flash-free","visionModel":"opencode/mimo-v2.6-flash-free","opencodeUrl":"http://127.0.0.1:4096","opencodePassword":"","mcpPort":5100,"mcpHost":"127.0.0.1","mcpToken":"","mcpUrl":"http://127.0.0.1:5100/mcp","mcpUrlForDocker":"http://host.docker.internal:5100/mcp","dockerImage":"qqbot-opencode-task:latest","dockerHost":"","remoteSsh":"","remoteSshKey":"","remoteWorkRoot":"/opt/qqbot-users","archiveRetentionDays":5,"storageQuotaMB":500,"artifactBaseUrl":"","artifactToken":"","linkTtlMinutes":10,"dockerEnv":{},"taskTimeoutSec":900,"taskConcurrency":3,"turnTimeoutSec":240,"contextMessageCount":15,"replyDelayMinMs":1200,"replyDelayMaxMs":3000,"maxLinesPerReply":4,"panelEnabled":true,"panelHost":"127.0.0.1","panelPort":5101,"panelToken":"","dreamMemoryEnabled":true,"dreamMemoryWindowStartHour":2,"dreamMemoryWindowStartMinute":0,"dreamMemoryWindowEndHour":5,"dreamMemoryWindowEndMinute":0,"dreamMemoryIdleMinutes":30,"dreamMaxTranscriptChars":120000,"dreamMemoryMaxChars":8000};
-  var FIELDS=[{"key":"botName","label":"botName（主名称，必填）","group":"基础","type":"string","help":"机器人主名称，必填，可以是中文/英文/任意语言；写入 AGENTS.md 人设，下一条消息触发时重建"},{"key":"botNameEn","label":"botNameEn（英文名/次名称，选填）","group":"基础","type":"string","help":"可选的英文名或次名称，写进人设；日常仍优先使用主名称"},{"key":"ownerQqs","label":"ownerQqs（机器人主人 QQ，逗号分隔）","group":"基础","type":"string","help":"这些 QQ 是机器人主人（Bot Owner），不是群主/群管理员；会写进人设，且 /reset、/abort 只允许机器人主人执行"},{"key":"hostModel","label":"hostModel（主模型）","group":"模型","type":"string"},{"key":"visionModel","label":"visionModel（识图子代理模型）","group":"模型","type":"string"},{"key":"opencodeUrl","label":"opencodeUrl","group":"连接","type":"string","help":"host opencode V2 地址"},{"key":"opencodePassword","label":"opencodePassword","group":"连接","type":"password","help":"必须与 serve 的 OPENCODE_PASSWORD 一致"},{"key":"onebotUrl","label":"onebotUrl（OneBot WS 地址）","group":"连接","type":"string","help":"SnowLuma/NapCat 等 OneBot v11 网关的 WebSocket 地址，默认 ws://127.0.0.1:3001"},{"key":"onebotToken","label":"onebotToken（独立服务模式）","group":"连接","type":"password"},{"key":"contextMessageCount","label":"contextMessageCount（上下文条数）","group":"消息与回复","type":"number","min":1},{"key":"groupContextBatchEnabled","label":"groupContextBatchEnabled（群聊上下文批量投喂）","group":"消息与回复","type":"boolean","help":"群聊消息先入库，按窗口批量交给模型；@/回复机器人会立即投递当前窗口。关闭后回退旧版逐条触发/主动参与"},{"key":"groupContextBatchIntervalSec","label":"groupContextBatchIntervalSec（批量窗口最长秒数）","group":"消息与回复","type":"number","min":10,"help":"从窗口第一条消息开始，最多攒这么久；默认 600 秒。不是固定每 N 秒触发"},{"key":"groupContextBatchMaxMessages","label":"groupContextBatchMaxMessages（单次最多消息数）","group":"消息与回复","type":"number","min":1},{"key":"groupContextBatchMaxChars","label":"groupContextBatchMaxChars（单次最多字符数）","group":"消息与回复","type":"number","min":500},{"key":"groupContextBatchMaxImages","label":"groupContextBatchMaxImages（单次最多图片数）","group":"消息与回复","type":"number","min":1,"help":"窗口内最多把多少张图片/表情原图作为附件交给模型；默认 16，取最近出现的"},{"key":"groupContextBatchIdleFlushSec","label":"groupContextBatchIdleFlushSec（冷场跳出秒数）","group":"消息与回复","type":"number","min":10,"help":"最后一条消息后这么久没人再说话，就提前把当前窗口投喂给模型；默认 60 秒"},{"key":"groupContextBatchIdleCutoffSec","label":"groupContextBatchIdleCutoffSec（冷场跳出截止秒数）","group":"消息与回复","type":"number","min":10,"help":"窗口开始超过这么久后不再启用冷场跳出，等正常间隔到点；默认 480 秒（8 分钟）"},{"key":"replyDelayMinMs","label":"replyDelayMinMs（发送间隔最小值 ms）","group":"消息与回复","type":"number","min":0,"help":"每条消息发出后随机等待，模拟真人打字；设为 0 关闭"},{"key":"replyDelayMaxMs","label":"replyDelayMaxMs（发送间隔最大值 ms）","group":"消息与回复","type":"number","min":0,"help":"与最小值组成随机区间；设为 0 关闭"},{"key":"maxLinesPerReply","label":"maxLinesPerReply（单轮最多消息条数）","group":"消息与回复","type":"number","min":1,"help":"模型一轮回复建议最多几条消息，超过不会拦截，但 MCP 会提醒模型收尾"},{"key":"normalCharsPerMessage","label":"normalCharsPerMessage（普通对话单条建议字数）","group":"消息与回复","type":"number","min":5,"help":"写进人格提示词：普通聊天单条尽量不超过这个字数（默认 20），解释类内容可适当加长"},{"key":"maxCharsPerMessage","label":"maxCharsPerMessage（单条消息硬上限）","group":"消息与回复","type":"number","min":20,"help":"单条超过这个长度不会拦截，但 MCP 会在结果里提醒模型收敛（默认 200）"},{"key":"turnTimeoutSec","label":"turnTimeoutSec（单轮超时秒数）","group":"消息与回复","type":"number","min":10},{"key":"pokeReplyCooldownSec","label":"pokeReplyCooldownSec（戳一戳回复冷却秒）","group":"消息与回复","type":"number","min":1,"help":"同一会话两次戳一戳唤醒的最小间隔；模型会像处理消息一样决定回话/回拍/不理"},{"key":"mcpHost","label":"mcpHost（MCP 绑定地址）","group":"MCP","type":"string"},{"key":"mcpPort","label":"mcpPort","group":"MCP","type":"number","min":1,"max":65535},{"key":"mcpToken","label":"mcpToken","group":"MCP","type":"password"},{"key":"mcpUrl","label":"mcpUrl（host 侧工作区注入）","group":"MCP","type":"string"},{"key":"mcpUrlForDocker","label":"mcpUrlForDocker（容器内地址）","group":"MCP","type":"string"},{"key":"taskConcurrency","label":"taskConcurrency（任务并发）","group":"任务沙箱","type":"number","min":1},{"key":"taskTimeoutSec","label":"taskTimeoutSec（任务超时秒数）","group":"任务沙箱","type":"number","min":30},{"key":"dockerImage","label":"dockerImage","group":"任务沙箱","type":"string"},{"key":"dockerHost","label":"dockerHost（远程 docker 主机）","group":"任务沙箱","type":"string"},{"key":"dockerEnv","label":"dockerEnv（容器环境变量 JSON）","group":"任务沙箱","type":"json","help":"给容器注入的 API key 等，形如 {\"KEY\":\"value\"}"},{"key":"remoteSsh","label":"remoteSsh（远程文件操作 SSH）","group":"任务沙箱","type":"string"},{"key":"remoteSshKey","label":"remoteSshKey（SSH 私钥路径）","group":"任务沙箱","type":"string"},{"key":"remoteWorkRoot","label":"remoteWorkRoot","group":"任务沙箱","type":"string"},{"key":"archiveRetentionDays","label":"archiveRetentionDays（产物留存天数）","group":"任务沙箱","type":"number","min":1},{"key":"storageQuotaMB","label":"storageQuotaMB（每 QQ 配额 MB）","group":"任务沙箱","type":"number","min":10},{"key":"artifactBaseUrl","label":"artifactBaseUrl（产物下载服务）","group":"产物下载","type":"string"},{"key":"artifactToken","label":"artifactToken","group":"产物下载","type":"password"},{"key":"linkTtlMinutes","label":"linkTtlMinutes（下载链接有效期）","group":"产物下载","type":"number","min":1},{"key":"panelEnabled","label":"panelEnabled（启用控制面板）","group":"控制面板","type":"boolean"},{"key":"panelHost","label":"panelHost（绑定地址）","group":"控制面板","type":"string","help":"默认 127.0.0.1，只允许本机访问"},{"key":"panelPort","label":"panelPort","group":"控制面板","type":"number","min":1,"max":65535},{"key":"panelToken","label":"panelToken（访问 Token）","group":"控制面板","type":"password","help":"非空时 API 需要 Authorization: Bearer <token> 或 URL ?token="},{"key":"ttsEnabled","label":"ttsEnabled（启用语音 TTS）","group":"语音","type":"boolean","help":"开启后 Agent 可以用 qqbot_send_voice 发语音（MiMo TTS，OpenAI 兼容接口）"},{"key":"ttsBaseUrl","label":"ttsBaseUrl（TTS 服务地址）","group":"语音","type":"string","help":"默认 https://api.xiaomimimo.com/v1"},{"key":"ttsApiKey","label":"ttsApiKey（MiMo API Key）","group":"语音","type":"password"},{"key":"ttsModel","label":"ttsModel","group":"语音","type":"string","help":"mimo-v2.5-tts-voicedesign（文本描述定制音色，不支持唱歌）/ mimo-v2.5-tts（预置音色，支持唱歌）"},{"key":"ttsPresetVoice","label":"ttsPresetVoice（预置音色）","group":"语音","type":"string","help":"ttsModel=mimo-v2.5-tts 或唱歌时使用：冰糖 / 茉莉 / 苏打 / 白桦 / Mia / Chloe / Milo / Dean"},{"key":"ttsSingMaxChars","label":"ttsSingMaxChars（唱歌最大字数）","group":"语音","type":"number","min":100},{"key":"ttsFormat","label":"ttsFormat（音频格式）","group":"语音","type":"string","help":"mp3 / wav；网关会转成 QQ 语音格式"},{"key":"ttsDefaultVoice","label":"ttsDefaultVoice（默认音色描述）","group":"语音","type":"string","help":"每个群可以用 qqbot_set_voice 覆盖；这里是没有单独设置时用的声音"},{"key":"ttsMaxChars","label":"ttsMaxChars（语音最大字数）","group":"语音","type":"number","min":1},{"key":"voiceSendBase64","label":"voiceSendBase64（Base64 发送语音）","group":"语音","type":"boolean","help":"开启后用 base64:// 发送语音，WS 连远端网关也能用；关闭则发本地文件路径（仅同机网关可用）"},{"key":"ttsTimeoutSec","label":"ttsTimeoutSec（TTS 超时秒数）","group":"语音","type":"number","min":10},{"key":"voiceAsrEnabled","label":"voiceAsrEnabled（入站语音转文字）","group":"语音","type":"boolean","help":"收到语音时尝试用网关 fetch_ptt_text 取 QQ 转写结果；失败则只显示 [语音]"},{"key":"autoApprovePermissions","label":"autoApprovePermissions（自动批准权限请求）","group":"权限与安全","type":"boolean","help":"OpenCode 首次调用搜索/网络等工具会弹权限确认；开启后服务端自动回应，避免会话卡住"},{"key":"permissionAutoReply","label":"permissionAutoReply（批准方式）","group":"权限与安全","type":"string","help":"always=记住并长期允许（默认，少弹）；once=只批准这一次"},{"key":"remindersEnabled","label":"remindersEnabled（定时提醒）","group":"定时提醒","type":"boolean","help":"允许 Agent 用 qqbot_set_reminder 设置倒计时提醒"},{"key":"reminderMode","label":"reminderMode（投递模式）","group":"定时提醒","type":"string","help":"agent=到点唤醒模型用自己的语气提醒（默认）；static=直接发固定文案"},{"key":"reminderCheckSec","label":"reminderCheckSec（检查间隔秒）","group":"定时提醒","type":"number","min":1,"help":"调度器多久检查一次到期提醒"},{"key":"reminderMaxPerScope","label":"reminderMaxPerScope（单会话上限）","group":"定时提醒","type":"number","min":1},{"key":"reminderMaxDays","label":"reminderMaxDays（最大天数）","group":"定时提醒","type":"number","min":1},{"key":"dreamMemoryEnabled","label":"dreamMemoryEnabled（启用梦境记忆）","group":"梦境记忆","type":"boolean","help":"每天凌晨 fork 会话更新 MEMORY.md，然后压缩原 session"},{"key":"dreamMemoryWindowStartHour","label":"dreamMemoryWindowStartHour（记忆窗口开始小时）","group":"梦境记忆","type":"number","min":0,"max":23},{"key":"dreamMemoryWindowStartMinute","label":"dreamMemoryWindowStartMinute（窗口开始分钟）","group":"梦境记忆","type":"number","min":0,"max":59},{"key":"dreamMemoryWindowEndHour","label":"dreamMemoryWindowEndHour（记忆窗口结束小时，到点强制）","group":"梦境记忆","type":"number","min":0,"max":23},{"key":"dreamMemoryWindowEndMinute","label":"dreamMemoryWindowEndMinute（窗口结束分钟）","group":"梦境记忆","type":"number","min":0,"max":59},{"key":"dreamMemoryIdleMinutes","label":"dreamMemoryIdleMinutes（群内无消息多久才整理）","group":"梦境记忆","type":"number","min":0,"max":240},{"key":"dreamMaxTranscriptChars","label":"dreamMaxTranscriptChars（喂给梦境的聊天记录上限字符数）","group":"梦境记忆","type":"number","min":1000},{"key":"dreamMemoryMaxChars","label":"dreamMemoryMaxChars（MEMORY.md 建议上限字符数）","group":"梦境记忆","type":"number","min":500}];
+  var cfg={proactiveEnabled:true,"botName":"DeepSleep","botNameEn":"","ownerQqs":"","onebotUrl":"ws://127.0.0.1:3001","onebotToken":"","hostModel":"opencode/deepseek-v4.1-flash-free","visionModel":"opencode/mimo-v2.6-flash-free","opencodeUrl":"http://127.0.0.1:4096","opencodePassword":"","mcpPort":5100,"mcpHost":"127.0.0.1","mcpToken":"","mcpUrl":"http://127.0.0.1:5100/mcp","turnTimeoutSec":240,"contextMessageCount":15,"replyDelayMinMs":1200,"replyDelayMaxMs":3000,"maxLinesPerReply":4,"panelEnabled":true,"panelHost":"127.0.0.1","panelPort":5101,"panelToken":"","dreamMemoryEnabled":true,"dreamMemoryWindowStartHour":2,"dreamMemoryWindowStartMinute":0,"dreamMemoryWindowEndHour":5,"dreamMemoryWindowEndMinute":0,"dreamMemoryIdleMinutes":30,"dreamMaxTranscriptChars":120000,"dreamMemoryMaxChars":8000};
+  var FIELDS=[{"key":"botName","label":"botName（主名称，必填）","group":"基础","type":"string","help":"机器人主名称，必填，可以是中文/英文/任意语言；写入 AGENTS.md 人设，下一条消息触发时重建"},{"key":"botNameEn","label":"botNameEn（英文名/次名称，选填）","group":"基础","type":"string","help":"可选的英文名或次名称，写进人设；日常仍优先使用主名称"},{"key":"ownerQqs","label":"ownerQqs（机器人主人 QQ，逗号分隔）","group":"基础","type":"string","help":"这些 QQ 是机器人主人（Bot Owner），不是群主/群管理员；会写进人设，且 /reset、/abort 只允许机器人主人执行"},{"key":"hostModel","label":"hostModel（主模型）","group":"模型","type":"string"},{"key":"visionModel","label":"visionModel（识图子代理模型）","group":"模型","type":"string"},{"key":"opencodeUrl","label":"opencodeUrl","group":"连接","type":"string","help":"host opencode V2 地址"},{"key":"opencodePassword","label":"opencodePassword","group":"连接","type":"password","help":"必须与 serve 的 OPENCODE_PASSWORD 一致"},{"key":"onebotUrl","label":"onebotUrl（OneBot WS 地址）","group":"连接","type":"string","help":"SnowLuma/NapCat 等 OneBot v11 网关的 WebSocket 地址，默认 ws://127.0.0.1:3001"},{"key":"onebotToken","label":"onebotToken（独立服务模式）","group":"连接","type":"password"},{"key":"contextMessageCount","label":"contextMessageCount（上下文条数）","group":"消息与回复","type":"number","min":1},{"key":"groupContextBatchEnabled","label":"groupContextBatchEnabled（群聊上下文批量投喂）","group":"消息与回复","type":"boolean","help":"群聊消息先入库，按窗口批量交给模型；@/回复机器人会立即投递当前窗口。关闭后回退旧版逐条触发/主动参与"},{"key":"groupContextBatchIntervalSec","label":"groupContextBatchIntervalSec（批量窗口最长秒数）","group":"消息与回复","type":"number","min":10,"help":"从窗口第一条消息开始，最多攒这么久；默认 600 秒。不是固定每 N 秒触发"},{"key":"groupContextBatchMaxMessages","label":"groupContextBatchMaxMessages（单次最多消息数）","group":"消息与回复","type":"number","min":1},{"key":"groupContextBatchMaxChars","label":"groupContextBatchMaxChars（单次最多字符数）","group":"消息与回复","type":"number","min":500},{"key":"groupContextBatchMaxImages","label":"groupContextBatchMaxImages（单次最多图片数）","group":"消息与回复","type":"number","min":1,"help":"窗口内最多把多少张图片/表情原图作为附件交给模型；默认 16，取最近出现的"},{"key":"groupContextBatchIdleFlushSec","label":"groupContextBatchIdleFlushSec（冷场跳出秒数）","group":"消息与回复","type":"number","min":10,"help":"最后一条消息后这么久没人再说话，就提前把当前窗口投喂给模型；默认 60 秒"},{"key":"groupContextBatchIdleCutoffSec","label":"groupContextBatchIdleCutoffSec（冷场跳出截止秒数）","group":"消息与回复","type":"number","min":10,"help":"窗口开始超过这么久后不再启用冷场跳出，等正常间隔到点；默认 480 秒（8 分钟）"},{"key":"replyDelayMinMs","label":"replyDelayMinMs（发送间隔最小值 ms）","group":"消息与回复","type":"number","min":0,"help":"每条消息发出后随机等待，模拟真人打字；设为 0 关闭"},{"key":"replyDelayMaxMs","label":"replyDelayMaxMs（发送间隔最大值 ms）","group":"消息与回复","type":"number","min":0,"help":"与最小值组成随机区间；设为 0 关闭"},{"key":"maxLinesPerReply","label":"maxLinesPerReply（单轮最多消息条数）","group":"消息与回复","type":"number","min":1,"help":"模型一轮回复建议最多几条消息，超过不会拦截，但 MCP 会提醒模型收尾"},{"key":"normalCharsPerMessage","label":"normalCharsPerMessage（普通对话单条建议字数）","group":"消息与回复","type":"number","min":5,"help":"写进人格提示词：普通聊天单条尽量不超过这个字数（默认 20），解释类内容可适当加长"},{"key":"maxCharsPerMessage","label":"maxCharsPerMessage（单条消息硬上限）","group":"消息与回复","type":"number","min":20,"help":"单条超过这个长度不会拦截，但 MCP 会在结果里提醒模型收敛（默认 200）"},{"key":"turnTimeoutSec","label":"turnTimeoutSec（单轮超时秒数）","group":"消息与回复","type":"number","min":10},{"key":"pokeReplyCooldownSec","label":"pokeReplyCooldownSec（戳一戳回复冷却秒）","group":"消息与回复","type":"number","min":1,"help":"同一会话两次戳一戳唤醒的最小间隔；模型会像处理消息一样决定回话/回拍/不理"},{"key":"mcpHost","label":"mcpHost（MCP 绑定地址）","group":"MCP","type":"string"},{"key":"mcpPort","label":"mcpPort","group":"MCP","type":"number","min":1,"max":65535},{"key":"mcpToken","label":"mcpToken","group":"MCP","type":"password"},{"key":"mcpUrl","label":"mcpUrl（host 侧工作区注入）","group":"MCP","type":"string"},{"key":"panelEnabled","label":"panelEnabled（启用控制面板）","group":"控制面板","type":"boolean"},{"key":"panelHost","label":"panelHost（绑定地址）","group":"控制面板","type":"string","help":"默认 127.0.0.1，只允许本机访问"},{"key":"panelPort","label":"panelPort","group":"控制面板","type":"number","min":1,"max":65535},{"key":"panelToken","label":"panelToken（访问 Token）","group":"控制面板","type":"password","help":"非空时 API 需要 Authorization: Bearer <token> 或 URL ?token="},{"key":"ttsEnabled","label":"ttsEnabled（启用语音 TTS）","group":"语音","type":"boolean","help":"开启后 Agent 可以用 qqbot_send_voice 发语音（MiMo TTS，OpenAI 兼容接口）"},{"key":"ttsBaseUrl","label":"ttsBaseUrl（TTS 服务地址）","group":"语音","type":"string","help":"默认 https://api.xiaomimimo.com/v1"},{"key":"ttsApiKey","label":"ttsApiKey（MiMo API Key）","group":"语音","type":"password"},{"key":"ttsModel","label":"ttsModel","group":"语音","type":"string","help":"mimo-v2.5-tts-voicedesign（文本描述定制音色，不支持唱歌）/ mimo-v2.5-tts（预置音色，支持唱歌）"},{"key":"ttsPresetVoice","label":"ttsPresetVoice（预置音色）","group":"语音","type":"string","help":"ttsModel=mimo-v2.5-tts 或唱歌时使用：冰糖 / 茉莉 / 苏打 / 白桦 / Mia / Chloe / Milo / Dean"},{"key":"ttsSingMaxChars","label":"ttsSingMaxChars（唱歌最大字数）","group":"语音","type":"number","min":100},{"key":"ttsFormat","label":"ttsFormat（音频格式）","group":"语音","type":"string","help":"mp3 / wav；网关会转成 QQ 语音格式"},{"key":"ttsDefaultVoice","label":"ttsDefaultVoice（默认音色描述）","group":"语音","type":"string","help":"每个群可以用 qqbot_set_voice 覆盖；这里是没有单独设置时用的声音"},{"key":"ttsMaxChars","label":"ttsMaxChars（语音最大字数）","group":"语音","type":"number","min":1},{"key":"voiceSendBase64","label":"voiceSendBase64（Base64 发送语音）","group":"语音","type":"boolean","help":"开启后用 base64:// 发送语音，WS 连远端网关也能用；关闭则发本地文件路径（仅同机网关可用）"},{"key":"ttsTimeoutSec","label":"ttsTimeoutSec（TTS 超时秒数）","group":"语音","type":"number","min":10},{"key":"voiceAsrEnabled","label":"voiceAsrEnabled（入站语音转文字）","group":"语音","type":"boolean","help":"收到语音时尝试用网关 fetch_ptt_text 取 QQ 转写结果；失败则只显示 [语音]"},{"key":"autoApprovePermissions","label":"autoApprovePermissions（自动批准权限请求）","group":"权限与安全","type":"boolean","help":"OpenCode 首次调用搜索/网络等工具会弹权限确认；开启后服务端自动回应，避免会话卡住"},{"key":"permissionAutoReply","label":"permissionAutoReply（批准方式）","group":"权限与安全","type":"string","help":"always=记住并长期允许（默认，少弹）；once=只批准这一次"},{"key":"remindersEnabled","label":"remindersEnabled（定时提醒）","group":"定时提醒","type":"boolean","help":"允许 Agent 用 qqbot_set_reminder 设置倒计时提醒"},{"key":"reminderMode","label":"reminderMode（投递模式）","group":"定时提醒","type":"string","help":"agent=到点唤醒模型用自己的语气提醒（默认）；static=直接发固定文案"},{"key":"reminderCheckSec","label":"reminderCheckSec（检查间隔秒）","group":"定时提醒","type":"number","min":1,"help":"调度器多久检查一次到期提醒"},{"key":"reminderMaxPerScope","label":"reminderMaxPerScope（单会话上限）","group":"定时提醒","type":"number","min":1},{"key":"reminderMaxDays","label":"reminderMaxDays（最大天数）","group":"定时提醒","type":"number","min":1},{"key":"dreamMemoryEnabled","label":"dreamMemoryEnabled（启用梦境记忆）","group":"梦境记忆","type":"boolean","help":"每天凌晨 fork 会话更新 MEMORY.md，然后压缩原 session"},{"key":"dreamMemoryWindowStartHour","label":"dreamMemoryWindowStartHour（记忆窗口开始小时）","group":"梦境记忆","type":"number","min":0,"max":23},{"key":"dreamMemoryWindowStartMinute","label":"dreamMemoryWindowStartMinute（窗口开始分钟）","group":"梦境记忆","type":"number","min":0,"max":59},{"key":"dreamMemoryWindowEndHour","label":"dreamMemoryWindowEndHour（记忆窗口结束小时，到点强制）","group":"梦境记忆","type":"number","min":0,"max":23},{"key":"dreamMemoryWindowEndMinute","label":"dreamMemoryWindowEndMinute（窗口结束分钟）","group":"梦境记忆","type":"number","min":0,"max":59},{"key":"dreamMemoryIdleMinutes","label":"dreamMemoryIdleMinutes（群内无消息多久才整理）","group":"梦境记忆","type":"number","min":0,"max":240},{"key":"dreamMaxTranscriptChars","label":"dreamMaxTranscriptChars（喂给梦境的聊天记录上限字符数）","group":"梦境记忆","type":"number","min":1000},{"key":"dreamMemoryMaxChars","label":"dreamMemoryMaxChars（MEMORY.md 建议上限字符数）","group":"梦境记忆","type":"number","min":500}];
   var RESTART=["opencodeUrl","opencodePassword","onebotUrl","onebotToken","mcpHost","mcpPort","panelEnabled","panelHost","panelPort"];
   var mkSticker=function(id,label,tags,enabled,desc,color,collection){
     var svg='<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" rx="20" fill="'+color+'"/><circle cx="34" cy="40" r="6" fill="#fff"/><circle cx="62" cy="40" r="6" fill="#fff"/><path d="M30 62q18 14 36 0" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/></svg>';
@@ -1627,11 +1627,6 @@ function buildMock(){
          model:'deepseek-v4.1-flash', time:NOW-50},
         {role:'system', text:'session 已压缩：早于 3 天的消息已折叠为摘要', time:NOW-86400}
       ],
-      tasks:[
-        {task_id:'t-17e2', status:'done', task:'帮我看看这个 TypeError', created_at:NOW-3600, summary:'已回复（2 条消息）', error:null},
-        {task_id:'t-17e3', status:'running', task:'把修改建议贴出来', created_at:NOW-60, summary:null, error:null},
-        {task_id:'t-17d8', status:'error', task:'查一下明天的天气', created_at:NOW-7200, summary:null, error:'工具调用超时：opencode 30s 未响应'}
-      ],
       dream:{ok:true,at:NOW-86400,transcriptChars:12600,memoryChars:3860,compacted:true,durationMs:64000},
       mutes:[{qq:'100000002', until:NOW+86400*2, reason:'刷屏'}],
       files:{
@@ -1656,7 +1651,6 @@ function buildMock(){
         {role:'user', text:'@DeepSleep 今晚瓦吗', time:NOW-7200},
         {role:'assistant', text:'我是 AI，不会打瓦。但可以帮你查段位攻略，发我分段位就行。', model:'deepseek-v4.1-flash', time:NOW-7140}
       ],
-      tasks:[{task_id:'t-17c9', status:'done', task:'今晚瓦吗', created_at:NOW-7200, summary:'已回复', error:null}],
       dream:{ok:true,at:NOW-86400,transcriptChars:12600,memoryChars:3860,compacted:true,durationMs:64000},
       mutes:[],
       files:{
@@ -1677,7 +1671,6 @@ function buildMock(){
         {role:'user', text:'你好', time:NOW-86400},
         {role:'assistant', text:'你好！我是DeepSleep。私聊里可以直接发问题，不用 @。', model:'deepseek-v4.1-flash', time:NOW-86360}
       ],
-      tasks:[], mutes:[],
       files:{
         memoryMd:'# 记忆 · MEMORY.md\n\n## 群聊概况\n- 前端摸鱼群：日常聊部署、报错和摸鱼\n\n## 长期事实\n- 群友「阿K」常遇到 TypeError，喜欢先问再动手\n- 部署环境是 Windows Server + OpenCode 2.1.4\n\n## 群成员\n- 林小满：群主，做前端\n- 阿K：后端，最近在学 Rust\n\n## 话题与偏好\n- 喜欢简洁直接的回答，不喜欢长篇大论\n\n## 未完成的事\n- 帮阿K 看 lockfile 相关的报错\n\n## 更新时间\n- 2026-08-25 04:31',
         agentsMd:'# AGENTS.md · DeepSleep工作约定\n\n## 角色\n你是 QQ 群助手「DeepSleep」。私聊场景下直接回答，无需 @ 前缀。',
@@ -1697,7 +1690,6 @@ function buildMock(){
         onebot:{connected:true},
         mcp:{host:'127.0.0.1', port:cfg.mcpPort, tokenSet:!!cfg.mcpToken},
         panel:{host:cfg.panelHost, port:cfg.panelPort, tokenSet:!!cfg.panelToken},
-        tasks:{queued:0, running:1, done:47, error:2, total:50},
         sessions:{total:Object.keys(details).length}
       };
     },
@@ -1720,13 +1712,11 @@ function buildMock(){
         d.ocMessages=[{role:'system', text:'会话记忆已清空，下一条 QQ 消息将建立新的上下文。', time:Math.floor(Date.now()/1000), synthetic:true}];
         d.pending=[];
         d.busy=false;
-        d.tasks=d.tasks.map(function(t){ return {task_id:t.task_id,status:'done',task:t.task,created_at:t.created_at,summary:'已重置',error:null}; });
         return {ok:true, message:'已清空会话记忆（/reset）'};
       }
       if(body.action==='abort'){
         if(!d.busy) return {ok:true, message:'当前没有正在执行的生成'};
         d.busy=false;
-        d.tasks=d.tasks.map(function(t){ return t.status==='running'?{task_id:t.task_id,status:'aborted',task:t.task,created_at:t.created_at,summary:'用户打断',error:null}:t; });
         return {ok:true, message:'已打断当前生成（/abort）'};
       }
       if(body.action==='send'){
@@ -2208,8 +2198,6 @@ function attentionHTML(st){
   if(S.lastRefreshOk===false){ issues.push('数据同步失败'); danger=true; }
   if(st.opencode&&st.opencode.healthy===false){ issues.push('OpenCode 离线'); danger=true; }
   if(st.onebot&&st.onebot.connected===false){ issues.push('OneBot 已断开'); danger=true; }
-  var failed=dataCount(st.tasks&&st.tasks.error);
-  if(failed>0){ issues.push(failed+' 个任务失败'); danger=true; }
   var pending=pendingTotal();
   if(pending===null&&S.sessionsError){ issues.push('会话列表未同步'); }
   else if(pending>0){ issues.push(pending+' 条待回应'); }
@@ -2229,37 +2217,31 @@ function serviceRow(name, desc, endpointText, stateLabel, tone){
     '<span class="svc-state '+esc(tone||'')+'">'+esc(stateLabel)+'</span>'+
   '</div>';
 }
-function tasksPanelHTML(t){
-  var queued=dataCount(t.queued), running=dataCount(t.running), done=dataCount(t.done), error=dataCount(t.error);
-  var sum=queued+running+done+error;
-  var total=t.total!=null?dataCount(t.total):sum;
-  if(!total&&sum) total=sum;
-  var rows=[
-    {key:'queued', label:'排队', value:queued, dot:'dim'},
-    {key:'running', label:'执行中', value:running, dot:'live'},
-    {key:'done', label:'完成', value:done, dot:'ok'},
-    {key:'error', label:'失败', value:error, dot:'err'}
+function runtimeCountsHTML(){
+  var sessions=Array.isArray(S.sessions)?S.sessions:[];
+  var total=(S.status&&S.status.sessions&&S.status.sessions.total!=null)?S.status.sessions.total:sessions.length;
+  var busy=0, pending=0, groupN=0, privN=0;
+  sessions.forEach(function(s){
+    if(!s) return;
+    if(s.busy) busy++;
+    pending+=dataCount(s.pending);
+    if(String(s.scope||'').indexOf('group-')===0) groupN++;
+    else if(String(s.scope||'').indexOf('private-')===0) privN++;
+  });
+  var cells=[
+    {label:'正在生成', value:busy, dot:busy>0?'live':'dim'},
+    {label:'待回应请求', value:pending, dot:pending>0?'err':'dim', alert:pending>0}
   ];
-  var segments=rows.map(function(x){
-    var pct=total>0?x.value/total*100:0;
-    if(pct<=0) return '';
-    return '<span class="bar-seg '+x.key+'" style="width:'+Math.max(pct,1.4).toFixed(2)+'%"></span>';
-  }).join('');
-  var counts=rows.map(function(x){
-    return '<div class="count-cell'+(x.key==='error'&&x.value>0?' is-error':'')+'">'+
-      '<span class="dot '+x.dot+'"></span><span>'+x.label+'</span>'+
-      '<span class="count-cell-value">'+formatNumber(x.value)+'</span></div>';
-  }).join('');
-  var sessionsTotal=(S.status&&S.status.sessions&&S.status.sessions.total!=null)?S.status.sessions.total:(S.sessions?S.sessions.length:null);
-  var pending=pendingTotal();
-  var aria='任务分布：排队 '+queued+'，执行中 '+running+'，完成 '+done+'，失败 '+error;
   return '<div class="count-headline"><span class="count-total">'+formatNumber(total)+'</span>'+
-      '<span class="count-total-label">累计任务</span></div>'+
-    '<div class="bar" role="img" aria-label="'+esc(aria)+'">'+segments+'</div>'+
-    '<div class="count-grid">'+counts+'</div>'+
+      '<span class="count-total-label">会话总数</span></div>'+
+    '<div class="count-grid">'+cells.map(function(x){
+        return '<div class="count-cell'+(x.alert?' is-error':'')+'">'+
+          '<span class="dot '+x.dot+'"></span><span>'+x.label+'</span>'+
+          '<span class="count-cell-value">'+formatNumber(x.value)+'</span></div>';
+      }).join('')+'</div>'+
     '<div class="session-split">'+
-      '<div class="split-stat"><span class="split-label">会话总数</span><span class="split-value">'+(sessionsTotal!=null?formatNumber(sessionsTotal):'—')+'</span></div>'+
-      '<div class="split-stat"><span class="split-label">待回应请求</span><span class="split-value'+(pending>0?' warn':'')+'">'+(pending!=null?formatNumber(pending):'—')+'</span></div>'+
+      '<div class="split-stat"><span class="split-label">群聊</span><span class="split-value">'+formatNumber(groupN)+'</span></div>'+
+      '<div class="split-stat"><span class="split-label">私聊</span><span class="split-value">'+formatNumber(privN)+'</span></div>'+
     '</div>';
 }
 function overviewSessionHTML(s){
@@ -2342,7 +2324,6 @@ function renderOverview(){
   }
   var host=st.panel&&st.panel.host?st.panel.host:'127.0.0.1';
   var port=st.panel&&st.panel.port!=null?st.panel.port:5101;
-  var t=st.tasks||{};
   var last=S.lastSync?fmtClock(S.lastSync):'—';
   var oc=st.opencode||{};
   var ob=st.onebot;
@@ -2378,9 +2359,9 @@ function renderOverview(){
         '</div>'+
         '<div class="service-list">'+services+'</div>'+
       '</section>'+
-      '<section class="panel dash-counts" data-od-id="runtime-counts" aria-label="任务与会话计数">'+
-        '<div class="panel-head"><span class="panel-title">运行计数</span><span class="count-badge">任务 · 会话</span></div>'+
-        '<div class="counts-body">'+tasksPanelHTML(t)+'</div>'+
+      '<section class="panel dash-counts" data-od-id="runtime-counts" aria-label="会话计数">'+
+        '<div class="panel-head"><span class="panel-title">运行计数</span><span class="count-badge">会话</span></div>'+
+        '<div class="counts-body">'+runtimeCountsHTML()+'</div>'+
       '</section>'+
       '<section class="panel dash-recent" data-od-id="recent-sessions" aria-label="最近会话">'+recentPanelHTML()+'</section>'+
       '<section class="panel dash-facts" data-od-id="instance-facts" aria-label="实例信息">'+factsPanelHTML(st)+'</section>'+
@@ -2537,7 +2518,6 @@ function renderDetailShell(scope){
     +'</div>'
     +'<aside class="detail-side" aria-label="会话补充信息">'
       +'<div class="panel side-card" data-od-id="side-pending"><div class="panel-head"><span class="panel-title">待回应请求<span class="count-badge" id="cnt-pending">0</span></span></div><div class="panel-body side-body" id="side-pending"><div class="empty-note">—</div></div></div>'
-      +'<div class="panel side-card" data-od-id="side-tasks"><div class="panel-head"><span class="panel-title">该会话任务<span class="count-badge" id="cnt-tasks">0</span></span></div><div class="panel-body side-body" id="side-tasks"><div class="empty-note">—</div></div></div>'
       +'<div class="panel side-card" data-od-id="side-mutes"><div class="panel-head"><span class="panel-title">被屏蔽用户<span class="count-badge" id="cnt-mutes">0</span></span></div><div class="panel-body side-body" id="side-mutes"><div class="empty-note">—</div></div></div>'
     +'<div class="panel side-card" data-od-id="side-dream"><div class="panel-head"><span class="panel-title">梦境记忆</span></div><div class="panel-body side-body" id="side-dream"><div class="empty-note">—</div></div></div>'
 +'</aside>'
@@ -2569,7 +2549,6 @@ function renderDetailData(){
   var ocMessages=Array.isArray(d.ocMessages)?d.ocMessages:[];
   var qqMessages=Array.isArray(d.qqMessages)?d.qqMessages:[];
   var pendingArr=Array.isArray(d.pending)?d.pending:[];
-  var taskList=Array.isArray(d.tasks)?d.tasks:[];
   var muteList=Array.isArray(d.mutes)?d.mutes:[];
   var titleEl=$('#dt-title');
   titleEl.textContent=d.title||scope;
@@ -2598,8 +2577,6 @@ function renderDetailData(){
   var cb=$('#cnt-pending');
   cb.textContent=pendingArr.length;
   cb.classList.toggle('warn',pendingArr.length>0);
-  $('#cnt-tasks').textContent=taskList.length;
-  $('#cnt-tasks').classList.toggle('warn',taskList.some(function(t){return t&&t.status==='error';}));
   $('#cnt-mutes').textContent=muteList.length;
   renderSide(d);
   updateComposerUI();
@@ -2614,19 +2591,14 @@ function fileCountOf(d){
   if(f.memoryBackup!=null) n++;
   return n;
 }
-var TSTATUS={
-  done:['ok','完成'], running:['live','执行中'], error:['err','失败'],
-  aborted:['dim','已打断'], queued:['dim','排队']
-};
 function renderSide(d){
   if(!d){
-    ['#side-pending','#side-tasks','#side-mutes','#side-dream'].forEach(function(id){
+    ['#side-pending','#side-mutes','#side-dream'].forEach(function(id){
       var el=$(id); if(el) el.innerHTML='<div class="empty-note">会话数据不可用</div>';
     });
     return;
   }
   var pending=Array.isArray(d.pending)?d.pending.filter(function(x){return x&&typeof x==='object';}):[];
-  var tasks=Array.isArray(d.tasks)?d.tasks.filter(function(x){return x&&typeof x==='object';}):[];
   var mutes=Array.isArray(d.mutes)?d.mutes.filter(function(x){return x&&typeof x==='object';}):[];
   $('#side-pending').innerHTML=pending.length
     ? pending.map(function(p){
@@ -2636,17 +2608,6 @@ function renderSide(d){
           +'</button>';
       }).join('')
     : '<div class="empty-note">当前没有待回应请求。</div>';
-  $('#side-tasks').innerHTML=tasks.length
-    ? tasks.map(function(t){
-        var s=TSTATUS[t.status]||['dim',t.status||'未知'];
-        return '<div class="side-row">'
-          +'<div class="side-main"><span class="dot '+s[0]+' s-dot"></span><span class="mono">'+esc(t.task||'task')+'</span><span class="side-tag">'+esc(s[1])+'</span></div>'
-          +(t.summary?'<div class="side-meta">'+esc(t.summary)+'</div>':'')
-          +(t.error?'<div class="task-error-line">'+esc(t.error)+'</div>':'')
-          +'<div class="side-meta"><span class="mono">'+esc(t.task_id||'')+'</span><span>·</span>'+fmtTime(t.created_at)+'</div>'
-          +'</div>';
-      }).join('')
-    : '<div class="empty-note">该会话还没有任务记录。</div>';
   $('#side-mutes').innerHTML=mutes.length
     ? mutes.map(function(m){
         return '<div class="side-row">'
@@ -2885,7 +2846,7 @@ function confirmReset(){
 function confirmAbort(){
   confirmModal({
     title:'打断当前生成？',
-    text:'将对该会话执行 /abort，正在运行的任务会立即中止。',
+    text:'将对该会话执行 /abort，正在生成的回复会立即中止。',
     confirmLabel:'打断生成', danger:true,
     onConfirm:function(){ sendAction('abort'); }
   });
